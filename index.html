@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HueForge — Hue-to-Palette Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300..800;1,300..800&family=Inter:ital,wght@0,300..800;1,300..800&family=JetBrains+Mono:ital,wght@0,300..800;1,300..800&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400;1,700&family=Playfair+Display:ital,wght@0,400..800;1,400..800&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Space+Grotesk:wght@300..700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="studio-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-dot" id="headerBrandDot" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">HueForge</h1>
+          <p class="brand-sub">Hue-to-Palette &amp; Accessibility Studio</p>
+        </div>
+      </div>
+
+      <nav class="header-nav" aria-label="Sections">
+        <a href="#paletteSection" class="nav-pill">Palette</a>
+        <a href="#previewSection" class="nav-pill">Live Preview</a>
+        <a href="#typographySection" class="nav-pill">Typography</a>
+        <a href="#exportSection" class="nav-pill">Export</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="btn-studio btn-studio-outline" id="appThemeToggle" aria-pressed="true" title="Toggle studio light/dark mode">
+          <span class="theme-icon" id="appThemeIcon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </span>
+          <span id="appThemeLabel">Dark</span>
+        </button>
+        <button type="button" class="btn-studio btn-studio-ghost" id="randomizeBtn" title="Pick a random hue">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          Randomize
+        </button>
+        <a href="#exportSection" class="btn-studio btn-studio-primary" id="headerExportBtn">
+          Export Tokens
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="studio-main">
+    <!-- Base Hue & Controls -->
+    <section class="control-deck card-studio" aria-label="Base Hue Controls">
+      <div class="control-top-row">
+        <div class="base-swatch-group">
+          <div class="base-swatch" id="baseSwatchPreview" title="Click to copy base hex">
+            <span class="base-swatch-hex" id="baseSwatchHexLabel">#2563EB</span>
+          </div>
+          <div class="base-inputs">
+            <label class="field-label" for="hexInput">Base Colour (Hex)</label>
+            <div class="hex-input-wrap">
+              <input type="text" id="hexInput" class="studio-input mono-input" value="#2563EB" maxlength="7" spellcheck="false" aria-label="Base hex colour" />
+              <input type="color" id="nativeColorPicker" class="native-color-input" value="#2563EB" aria-label="Native colour picker" />
+            </div>
+          </div>
+        </div>
+
+        <div class="sliders-group">
+          <div class="slider-row">
+            <div class="slider-head">
+              <label class="field-label" for="hueRange">Hue</label>
+              <div class="num-unit">
+                <input type="number" id="hueNumber" class="studio-num-input" min="0" max="360" value="221" aria-label="Hue degrees" />
+                <span>°</span>
+              </div>
+            </div>
+            <input type="range" id="hueRange" class="range-slider hue-slider" min="0" max="360" value="221" />
+          </div>
+
+          <div class="slider-pair">
+            <div class="slider-row">
+              <div class="slider-head">
+                <label class="field-label" for="satRange">Saturation</label>
+                <span class="slider-val" id="satValue">83%</span>
+              </div>
+              <input type="range" id="satRange" class="range-slider" min="0" max="100" value="83" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label class="field-label" for="lightRange">Lightness</label>
+                <span class="slider-val" id="lightValue">53%</span>
+              </div>
+              <input type="range" id="lightRange" class="range-slider" min="5" max="95" value="53" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Palette Scales: Tints, Shades, Tones -->
+    <section id="paletteSection" class="palette-section" aria-label="Generated Colour Family">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Colour Family</h2>
+          <p class="section-desc">Click any swatch or copy icon to copy its hex code. WCAG 2.1 badges show AA (≥4.5:1) and AAA (≥7.0:1) normal-text contrast.</p>
+        </div>
+      </div>
+
+      <div class="scale-block card-studio">
+        <div class="scale-header">
+          <div>
+            <h3 class="scale-title">Tints</h3>
+            <p class="scale-sub">Base hue mixed progressively with pure white (<code>#FFFFFF</code>)</p>
+          </div>
+          <span class="scale-badge" id="tintsCountBadge">10 steps</span>
+        </div>
+        <div class="swatch-grid" id="tintsGrid"></div>
+      </div>
+
+      <div class="scale-block card-studio">
+        <div class="scale-header">
+          <div>
+            <h3 class="scale-title">Shades</h3>
+            <p class="scale-sub">Base hue mixed progressively with pure black (<code>#000000</code>)</p>
+          </div>
+          <span class="scale-badge" id="shadesCountBadge">10 steps</span>
+        </div>
+        <div class="swatch-grid" id="shadesGrid"></div>
+      </div>
+
+      <div class="scale-block card-studio">
+        <div class="scale-header">
+          <div>
+            <h3 class="scale-title">Tones</h3>
+            <p class="scale-sub">Base hue mixed progressively with neutral gray (<code>#808080</code>)</p>
+          </div>
+          <span class="scale-badge" id="tonesCountBadge">10 steps</span>
+        </div>
+        <div class="swatch-grid" id="tonesGrid"></div>
+      </div>
+    </section>
+
+    <!-- Live UI Preview -->
+    <section id="previewSection" class="preview-section" aria-label="Live UI Preview">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Live UI Preview</h2>
+          <p class="section-desc">See your generated tints, shades, and tones applied to real interface components.</p>
+        </div>
+        <div class="preview-theme-toggle">
+          <span class="field-label">Preview Mode</span>
+          <button type="button" class="btn-studio btn-studio-outline" id="previewThemeToggle" aria-pressed="true">
+            <span class="theme-icon" id="previewThemeIcon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </span>
+            <span id="previewThemeLabel">Dark Mode</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="preview-stage" id="previewStage" data-preview-theme="dark">
+        <!-- Website Top Navigation -->
+        <div class="pv-navbar">
+          <div class="pv-nav-left">
+            <div class="pv-logo">
+              <span class="pv-logo-mark"></span>
+              <span>Acme Studio</span>
+            </div>
+            <div class="pv-nav-links">
+              <a href="javascript:void(0)" class="pv-nav-link active">Overview</a>
+              <a href="javascript:void(0)" class="pv-nav-link">Components</a>
+              <a href="javascript:void(0)" class="pv-nav-link">Analytics</a>
+              <a href="javascript:void(0)" class="pv-nav-link">Settings</a>
+            </div>
+          </div>
+          <div class="pv-nav-right">
+            <div class="pv-search-wrap">
+              <input type="text" class="pv-input pv-nav-search" placeholder="Search workspace..." aria-label="Preview search" />
+            </div>
+            <button type="button" class="pv-btn pv-btn-primary pv-btn-sm">New Project</button>
+          </div>
+        </div>
+
+        <!-- Website Breadcrumbs & Page Header -->
+        <div class="pv-subheader">
+          <nav class="pv-breadcrumbs" aria-label="Breadcrumb">
+            <a href="javascript:void(0)" class="pv-crumb">Home</a>
+            <span class="pv-crumb-sep" aria-hidden="true">/</span>
+            <a href="javascript:void(0)" class="pv-crumb">Workspace</a>
+            <span class="pv-crumb-sep" aria-hidden="true">/</span>
+            <a href="javascript:void(0)" class="pv-crumb">Design System</a>
+            <span class="pv-crumb-sep" aria-hidden="true">/</span>
+            <span class="pv-crumb active" aria-current="page">UI Components</span>
+          </nav>
+          <div class="pv-page-head">
+            <div class="pv-page-title-wrap">
+              <h3 class="pv-page-title">Elemental UI Showcase</h3>
+              <span class="pv-pill pv-pill-tonal">v2.4 Live</span>
+            </div>
+            <div class="pv-btn-row">
+              <button type="button" class="pv-btn pv-btn-outline pv-btn-sm">Documentation</button>
+              <button type="button" class="pv-btn pv-btn-primary pv-btn-sm">Publish Changes</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Segregated Elemental UI Grid -->
+        <div class="pv-sections-grid">
+          <!-- 01: Buttons -->
+          <div class="pv-card pv-element-card">
+            <div class="pv-element-head">
+              <span class="pv-element-num">01</span>
+              <div>
+                <h4 class="pv-card-title">Buttons &amp; Interactive States</h4>
+                <p class="pv-card-desc">Primary, tonal, outline, ghost, link, disabled, and sizes.</p>
+              </div>
+            </div>
+            <div class="pv-element-group">
+              <span class="pv-group-label">Variants</span>
+              <div class="pv-btn-row">
+                <button type="button" class="pv-btn pv-btn-primary">Primary</button>
+                <button type="button" class="pv-btn pv-btn-tonal">Tonal</button>
+                <button type="button" class="pv-btn pv-btn-outline">Outline</button>
+                <button type="button" class="pv-btn pv-btn-ghost">Ghost</button>
+                <button type="button" class="pv-btn pv-btn-link">Text Link</button>
+                <button type="button" class="pv-btn pv-btn-primary" disabled>Disabled</button>
+              </div>
+            </div>
+            <div class="pv-element-group">
+              <span class="pv-group-label">Sizes &amp; Icon</span>
+              <div class="pv-btn-row pv-align-center">
+                <button type="button" class="pv-btn pv-btn-primary pv-btn-sm">Small</button>
+                <button type="button" class="pv-btn pv-btn-primary">Default</button>
+                <button type="button" class="pv-btn pv-btn-primary pv-btn-lg">Large</button>
+                <button type="button" class="pv-btn pv-btn-tonal">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Create Item
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 02: Badges, Tags & Status -->
+          <div class="pv-card pv-element-card">
+            <div class="pv-element-head">
+              <span class="pv-element-num">02</span>
+              <div>
+                <h4 class="pv-card-title">Badges, Tags &amp; Status</h4>
+                <p class="pv-card-desc">Labels, filter chips, and status indicators.</p>
+              </div>
+            </div>
+            <div class="pv-element-group">
+              <span class="pv-group-label">Pill Styles</span>
+              <div class="pv-btn-row">
+                <span class="pv-pill pv-pill-solid">Solid</span>
+                <span class="pv-pill pv-pill-tonal">Tonal</span>
+                <span class="pv-pill pv-pill-outline">Outline</span>
+                <span class="pv-pill pv-pill-dot"><span class="pv-status-dot"></span>Active</span>
+                <span class="pv-pill pv-pill-tonal"><span class="pv-status-dot"></span>In Review</span>
+              </div>
+            </div>
+            <div class="pv-element-group">
+              <span class="pv-group-label">Interactive Tabs</span>
+              <div class="pv-mini-tabs">
+                <button type="button" class="pv-mini-tab active">All Tokens</button>
+                <button type="button" class="pv-mini-tab">Tints</button>
+                <button type="button" class="pv-mini-tab">Shades</button>
+                <button type="button" class="pv-mini-tab">Tones</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 03: Form Controls -->
+          <div class="pv-card pv-element-card">
+            <div class="pv-element-head">
+              <span class="pv-element-num">03</span>
+              <div>
+                <h4 class="pv-card-title">Form Controls &amp; Inputs</h4>
+                <p class="pv-card-desc">Text fields, selects, checkboxes, radios, and switches.</p>
+              </div>
+            </div>
+            <div class="pv-form-row">
+              <div class="pv-form-group">
+                <label class="pv-label" for="pvInputName">Project Name</label>
+                <input id="pvInputName" type="text" class="pv-input" value="Design System v2.4" />
+              </div>
+              <div class="pv-form-group">
+                <label class="pv-label" for="pvSelectRole">Environment</label>
+                <select id="pvSelectRole" class="pv-input">
+                  <option>Production</option>
+                  <option>Staging</option>
+                  <option>Preview</option>
+                </select>
+              </div>
+            </div>
+            <div class="pv-controls-bar">
+              <label class="pv-check-label">
+                <input type="checkbox" class="pv-checkbox" checked />
+                <span>Enforce WCAG AA</span>
+              </label>
+              <label class="pv-check-label">
+                <input type="radio" name="pvVis" class="pv-radio" checked />
+                <span>Public</span>
+              </label>
+              <label class="pv-check-label">
+                <input type="radio" name="pvVis" class="pv-radio" />
+                <span>Private</span>
+              </label>
+              <label class="pv-switch-wrap">
+                <span class="pv-label" style="margin:0">Auto-sync</span>
+                <span class="pv-switch">
+                  <input type="checkbox" checked />
+                  <span class="pv-switch-slider"></span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 04: Alerts & Progress -->
+          <div class="pv-card pv-element-card">
+            <div class="pv-element-head">
+              <span class="pv-element-num">04</span>
+              <div>
+                <h4 class="pv-card-title">Alerts &amp; Progress</h4>
+                <p class="pv-card-desc">System feedback banners and completion meters.</p>
+              </div>
+            </div>
+            <div class="pv-alerts-stack">
+              <div class="pv-alert pv-alert-tint">
+                <span class="pv-alert-dot"></span>
+                <div><strong>Palette Synced:</strong> Semantic tokens updated from base hue.</div>
+              </div>
+              <div class="pv-alert pv-alert-solid">
+                <span class="pv-alert-dot"></span>
+                <div><strong>High-Emphasis Banner:</strong> Deep shade surface with light ink.</div>
+              </div>
+            </div>
+            <div class="pv-progress-wrap" style="margin-bottom:0">
+              <div class="pv-progress-head">
+                <span>Token Coverage</span>
+                <span>92%</span>
+              </div>
+              <div class="pv-progress-track">
+                <div class="pv-progress-fill" style="width: 92%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 05: Media Card, KPIs & Data Table -->
+        <div class="pv-grid">
+          <div class="pv-card pv-media-card">
+            <div class="pv-media-artwork" aria-hidden="true">
+              <svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice" class="pv-artwork-svg">
+                <defs>
+                  <linearGradient id="pvGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="var(--pv-tint-200)" />
+                    <stop offset="55%" stop-color="var(--pv-base)" />
+                    <stop offset="100%" stop-color="var(--pv-shade-800)" />
+                  </linearGradient>
+                </defs>
+                <rect width="400" height="180" fill="url(#pvGrad)" />
+                <circle cx="320" cy="48" r="42" fill="var(--pv-tint-100)" opacity="0.35" />
+                <path d="M0,135 Q100,85 200,125 T400,110 L400,180 L0,180 Z" fill="var(--pv-shade-700)" opacity="0.55" />
+                <path d="M0,155 Q120,115 240,148 T400,138 L400,180 L0,180 Z" fill="var(--pv-shade-900)" opacity="0.75" />
+              </svg>
+              <div class="pv-media-overlay">
+                <span class="pv-badge">05 · Media &amp; Cards</span>
+                <h4 class="pv-media-title">Tonal Atmosphere &amp; Depth</h4>
+              </div>
+            </div>
+            <div class="pv-media-body">
+              <p class="pv-card-desc">
+                Hero banners and media cards pair light tints for highlights with deep shades for legible text overlays.
+              </p>
+              <div class="pv-card-footer">
+                <div class="pv-avatar-stack">
+                  <span class="pv-avatar">AB</span>
+                  <span class="pv-avatar">MK</span>
+                  <span class="pv-avatar">SL</span>
+                </div>
+                <button type="button" class="pv-btn pv-btn-tonal pv-btn-sm">Inspect Card</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pv-col">
+            <div class="pv-metrics-row">
+              <div class="pv-card pv-metric-card">
+                <span class="pv-metric-label">Contrast Pass Rate</span>
+                <div class="pv-metric-val" id="pvPassRate">84%</div>
+                <span class="pv-metric-pill">WCAG AA+</span>
+              </div>
+              <div class="pv-card pv-metric-card">
+                <span class="pv-metric-label">Active Swatches</span>
+                <div class="pv-metric-val" id="pvSwatchCount">33</div>
+                <span class="pv-metric-pill">3 Scales</span>
+              </div>
+            </div>
+
+            <div class="pv-card pv-table-card">
+              <div class="pv-element-head" style="margin-bottom:10px">
+                <span class="pv-element-num">06</span>
+                <div>
+                  <h4 class="pv-card-title">Data Table &amp; List Rows</h4>
+                </div>
+              </div>
+              <table class="pv-table">
+                <thead>
+                  <tr>
+                    <th>Token</th>
+                    <th>Usage</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>--primary</code></td>
+                    <td>CTAs &amp; Active Links</td>
+                    <td><span class="pv-pill pv-pill-tonal">AA Pass</span></td>
+                  </tr>
+                  <tr>
+                    <td><code>--tint-100</code></td>
+                    <td>Subtle Surfaces</td>
+                    <td><span class="pv-pill pv-pill-outline">Synced</span></td>
+                  </tr>
+                  <tr>
+                    <td><code>--shade-800</code></td>
+                    <td>Dark Cards &amp; Banners</td>
+                    <td><span class="pv-pill pv-pill-solid">AAA Pass</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Typography Panel -->
+    <section id="typographySection" class="typography-section" aria-label="Typography Panel">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Typography &amp; Contrast on Colour</h2>
+          <p class="section-desc">Test font families, weights, italics, and modular size scales directly on your generated swatches.</p>
+        </div>
+      </div>
+
+      <div class="typo-layout">
+        <div class="typo-controls card-studio">
+          <div class="typo-control-grid">
+            <div class="field-group">
+              <label class="field-label" for="fontPicker">Font Family</label>
+              <select id="fontPicker" class="studio-input">
+                <option value="'Inter', system-ui, sans-serif">Inter (Sans)</option>
+                <option value="'Plus Jakarta Sans', system-ui, sans-serif">Plus Jakarta Sans</option>
+                <option value="'Space Grotesk', system-ui, sans-serif">Space Grotesk</option>
+                <option value="'DM Sans', system-ui, sans-serif">DM Sans</option>
+                <option value="'Playfair Display', Georgia, serif">Playfair Display (Serif)</option>
+                <option value="'Merriweather', Georgia, serif">Merriweather (Serif)</option>
+                <option value="'JetBrains Mono', monospace">JetBrains Mono (Mono)</option>
+                <option value="system-ui, -apple-system, sans-serif">System UI</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="fontWeight">Weight</label>
+              <select id="fontWeight" class="studio-input">
+                <option value="300">300 — Light</option>
+                <option value="400" selected>400 — Regular</option>
+                <option value="500">500 — Medium</option>
+                <option value="600">600 — SemiBold</option>
+                <option value="700">700 — Bold</option>
+                <option value="800">800 — ExtraBold</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Style</span>
+              <button type="button" id="italicToggle" class="btn-studio btn-studio-outline toggle-btn" aria-pressed="false">
+                <em>Italic</em>: Off
+              </button>
+            </div>
+
+            <div class="field-group">
+              <div class="slider-head">
+                <label class="field-label" for="baseSizeRange">Base Size</label>
+                <span class="slider-val" id="baseSizeValue">16px</span>
+              </div>
+              <input type="range" id="baseSizeRange" class="range-slider" min="13" max="22" value="16" />
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="scaleRatioPicker">Type Scale Ratio</label>
+              <select id="scaleRatioPicker" class="studio-input">
+                <option value="1.125">1.125 — Major Second</option>
+                <option value="1.2" selected>1.200 — Minor Third</option>
+                <option value="1.25">1.250 — Major Third</option>
+                <option value="1.333">1.333 — Perfect Fourth</option>
+              </select>
+            </div>
+          </div>
+
+          <hr class="divider" />
+
+          <div class="contrast-pair-controls">
+            <div class="field-group">
+              <label class="field-label" for="typoBgSelect">Background Colour</label>
+              <select id="typoBgSelect" class="studio-input"></select>
+            </div>
+
+            <button type="button" class="btn-studio btn-studio-ghost swap-btn" id="swapTypoColors" title="Swap text and background">
+              ⇄
+            </button>
+
+            <div class="field-group">
+              <label class="field-label" for="typoFgSelect">Text Colour</label>
+              <select id="typoFgSelect" class="studio-input"></select>
+            </div>
+          </div>
+
+          <div class="typo-contrast-scoreboard" id="typoContrastScoreboard"></div>
+        </div>
+
+        <div class="typo-specimen card-studio" id="typoSpecimenBox">
+          <div class="specimen-meta">
+            <span class="specimen-chip" id="specimenFontMeta">Inter · 400 · 16px</span>
+            <span class="specimen-chip" id="specimenColorMeta">#2563EB on #FFFFFF</span>
+          </div>
+          <div class="specimen-sample" id="specimenSample">
+            <p class="specimen-eyebrow">TYPOGRAPHY &amp; LEGIBILITY</p>
+            <h3 class="specimen-heading" id="specimenHeading">Design with calibrated contrast.</h3>
+            <p class="specimen-body" id="specimenBody">
+              Every colour scale should feel effortless to read. Adjust the font family, weight, italic style, and modular scale to verify how body copy and headings perform on your chosen surface.
+            </p>
+          </div>
+          <div class="type-scale-list" id="typeScaleList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Export Section -->
+    <section id="exportSection" class="export-section" aria-label="Export Palette">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Export Palette</h2>
+          <p class="section-desc">Copy or download your tints, shades, and tones as CSS custom properties, Tailwind config, or JSON.</p>
+        </div>
+        <div class="export-token-name">
+          <label class="field-label" for="tokenNameInput">Token Name</label>
+          <input type="text" id="tokenNameInput" class="studio-input" value="brand" maxlength="24" />
+        </div>
+      </div>
+
+      <div class="export-card card-studio">
+        <div class="export-toolbar">
+          <div class="export-tabs" role="tablist">
+            <button type="button" class="export-tab active" data-export-format="css" role="tab" aria-selected="true">CSS Variables</button>
+            <button type="button" class="export-tab" data-export-format="tailwind" role="tab" aria-selected="false">Tailwind Config</button>
+            <button type="button" class="export-tab" data-export-format="json" role="tab" aria-selected="false">JSON</button>
+          </div>
+          <div class="export-actions">
+            <button type="button" class="btn-studio btn-studio-outline" id="copyExportBtn">Copy Code</button>
+            <button type="button" class="btn-studio btn-studio-primary" id="downloadExportBtn">Download</button>
+          </div>
+        </div>
+        <pre class="export-code"><code id="exportCodeOutput"></code></pre>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script defer src="src/colorMath.js"></script>
+  <script defer src="src/exportUtils.js"></script>
+  <script defer src="src/app.js"></script>
+</body>
+</html>
