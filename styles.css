@@ -1067,6 +1067,7 @@ body {
 
 .pv-table-card {
   flex: 1;
+  overflow-x: auto;
 }
 
 .pv-table {
@@ -1635,37 +1636,163 @@ body {
   transform: translateY(0);
 }
 
-/* Responsive */
+/* Responsive: Tablet & Mobile */
 @media (max-width: 1120px) {
   .swatch-grid {
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
   }
 }
 
 @media (max-width: 1024px) {
+  .studio-main {
+    padding: 32px 24px 60px;
+    gap: 48px;
+  }
+
+  .header-nav {
+    display: none;
+  }
+
   .control-top-row {
     grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .preview-stage {
+    padding: 24px;
+    gap: 28px;
   }
 
   .pv-sections-grid,
   .pv-grid,
   .typo-layout {
     grid-template-columns: 1fr;
+    gap: 24px;
+  }
+}
+
+@media (max-width: 720px) {
+  .swatch-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
 }
 
 @media (max-width: 680px) {
-  .header-nav {
+  .header-inner {
+    padding: 10px 16px;
+    gap: 10px;
+  }
+
+  .brand-sub {
     display: none;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .btn-studio {
+    padding: 7px 11px;
+    font-size: 0.8rem;
+  }
+
+  .studio-main {
+    padding: 20px 16px 48px;
+    gap: 36px;
+  }
+
+  .section-header {
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    gap: 12px;
+  }
+
+  .section-title {
+    font-size: 1.12rem;
+  }
+
+  .base-swatch {
+    width: 60px;
+    height: 60px;
   }
 
   .slider-pair,
   .typo-control-grid,
-  .contrast-pair-controls {
+  .contrast-pair-controls,
+  .pv-form-row {
     grid-template-columns: 1fr;
   }
 
-  .studio-main {
-    padding: 14px;
+  .swap-btn {
+    justify-self: start;
+  }
+
+  .range-slider::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+
+  .preview-stage {
+    padding: 16px;
+    gap: 20px;
+    border-radius: 14px;
+  }
+
+  .pv-navbar,
+  .pv-subheader {
+    padding: 14px 16px;
+  }
+
+  .pv-nav-right,
+  .pv-search-wrap,
+  .pv-nav-search {
+    width: 100%;
+  }
+
+  .pv-card {
+    padding: 18px 16px;
+  }
+
+  .pv-media-body {
+    padding: 16px;
+  }
+
+  .pv-mini-tabs {
+    flex-wrap: wrap;
+  }
+
+  .typo-specimen {
+    padding: 20px 18px;
+    gap: 18px;
+  }
+
+  .type-scale-row {
+    grid-template-columns: 64px 1fr;
+    gap: 8px;
+  }
+
+  .export-token-name {
+    width: 100%;
+  }
+
+  .export-toolbar {
+    padding: 12px 14px;
+  }
+
+  .export-code {
+    padding: 16px;
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-width: 440px) {
+  .pv-metrics-row {
+    grid-template-columns: 1fr;
+  }
+
+  .swatch-grid {
+    gap: 10px;
   }
 }
