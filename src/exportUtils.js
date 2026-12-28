@@ -1,105 +1,153 @@
 /**
- * Export formatters for CSS Variables, Tailwind Config, and JSON.
+ * Export formatters: CSS variables, Tailwind v4 and v3, design tokens (DTCG) and JSON.
  */
 (function (global) {
   'use strict';
 
+  const MIXES = [
+    ['tint', 'tints'],
+    ['shade', 'shades'],
+    ['tone', 'tones'],
+  ];
+
   function sanitizeTokenName(name) {
     const cleaned = String(name || 'brand')
       .toLowerCase()
-      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/[^a-z0-9_-]+/g, '-')
       .replace(/^-+|-+$/g, '');
     return cleaned || 'brand';
   }
 
-  function toCssVariables(palette, tokenName) {
-    const prefix = sanitizeTokenName(tokenName);
-    const lines = [
-      `/* ${prefix} palette — Base Hue ${palette.base.h}° (${palette.base.hex}) */`,
+  /** Flat [suffix, hex] list: 50…900, then tint-50… when the classic mixes are included. */
+  function scaleEntries(palette, includeMixes) {
+    const entries = palette.scale.map((s) => [String(s.step), s.hex]);
+    if (includeMixes) {
+      MIXES.forEach(([label, key]) => palette[key].forEach((s) => entries.push([`${label}-${s.step}`, s.hex])));
+    }
+    return entries;
+  }
+
+  const roleLines = (theme, indent) => Object.entries(theme).map(([k, hex]) => `${indent}--${k}: ${hex};`);
+
+  const header = (palette, name) => `/* ${name}: base ${palette.base.hex} is ${name}-${palette.base.step} */`;
+
+  function toCssVariables(palette, tokenName, includeMixes) {
+    const name = sanitizeTokenName(tokenName);
+    return [
+      header(palette, name),
       ':root {',
-      `  --${prefix}-base: ${palette.base.hex};`,
+      ...scaleEntries(palette, includeMixes).map(([k, hex]) => `  --${name}-${k}: ${hex};`),
       '',
-      '  /* Tints (Hue + White) */',
-      ...palette.tints.map((s) => `  --${prefix}-tint-${s.step}: ${s.hex};`),
-      '',
-      '  /* Shades (Hue + Black) */',
-      ...palette.shades.map((s) => `  --${prefix}-shade-${s.step}: ${s.hex};`),
-      '',
-      '  /* Tones (Hue + Gray) */',
-      ...palette.tones.map((s) => `  --${prefix}-tone-${s.step}: ${s.hex};`),
+      '  /* Light theme */',
+      '  color-scheme: light;',
+      ...roleLines(palette.themes.light, '  '),
       '}',
-    ];
-    return lines.join('\n');
+      '',
+      '/* Dark theme: add data-theme="dark" to <html> */',
+      "[data-theme='dark'] {",
+      '  color-scheme: dark;',
+      ...roleLines(palette.themes.dark, '  '),
+      '}',
+      '',
+    ].join('\n');
   }
 
-  function toTailwindConfig(palette, tokenName) {
+  function toTailwindV4(palette, tokenName, includeMixes) {
     const name = sanitizeTokenName(tokenName);
-    const mapScale = (arr) => {
-      const obj = {};
-      arr.forEach((s) => {
-        obj[s.step] = s.hex;
-      });
-      return obj;
-    };
+    return [
+      header(palette, name),
+      '@import "tailwindcss";',
+      '',
+      '@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));',
+      '',
+      '@theme {',
+      ...scaleEntries(palette, includeMixes).map(([k, hex]) => `  --color-${name}-${k}: ${hex};`),
+      '}',
+      '',
+      '/* Roles become utilities such as bg-surface and text-on-primary */',
+      '@theme inline {',
+      ...Object.keys(palette.themes.light).map((k) => `  --color-${k}: var(--${k});`),
+      '}',
+      '',
+      ':root {',
+      ...roleLines(palette.themes.light, '  '),
+      '}',
+      '',
+      "[data-theme='dark'] {",
+      ...roleLines(palette.themes.dark, '  '),
+      '}',
+      '',
+    ].join('\n');
+  }
 
-    const config = {
-      theme: {
-        extend: {
-          colors: {
-            [name]: {
-              DEFAULT: palette.base.hex,
-              tint: mapScale(palette.tints),
-              shade: mapScale(palette.shades),
-              tone: mapScale(palette.tones),
-            },
-          },
-        },
+  function toTailwindV3(palette, tokenName, includeMixes) {
+    const name = sanitizeTokenName(tokenName);
+    const colors = {};
+    Object.keys(palette.themes.light).forEach((k) => {
+      colors[k] = `var(--${k})`;
+    });
+    // A token named after a role (e.g. "primary") keeps that role as its default.
+    colors[name] = {
+      DEFAULT: colors[name] || palette.base.hex,
+      ...Object.fromEntries(scaleEntries(palette, includeMixes)),
+    };
+    const config = { darkMode: ['selector', '[data-theme="dark"]'], theme: { extend: { colors } } };
+    return [
+      '// Role colours use var(), so also add the CSS Variables export to your stylesheet.',
+      "/** @type {import('tailwindcss').Config} */",
+      `module.exports = ${JSON.stringify(config, null, 2)};`,
+      '',
+    ].join('\n');
+  }
+
+  /** Design Tokens Community Group format, read by plugins such as Tokens Studio for Figma. */
+  function toDesignTokens(palette, tokenName, includeMixes) {
+    const name = sanitizeTokenName(tokenName);
+    const group = (entries) => ({
+      $type: 'color',
+      ...Object.fromEntries(entries.map(([k, hex]) => [k, { $value: hex }])),
+    });
+    return JSON.stringify(
+      {
+        palette: { [name]: group(scaleEntries(palette, includeMixes)) },
+        light: group(Object.entries(palette.themes.light)),
+        dark: group(Object.entries(palette.themes.dark)),
       },
-    };
-
-    return `/** @type {import('tailwindcss').Config} */\nmodule.exports = ${JSON.stringify(config, null, 2)};\n`;
+      null,
+      2
+    );
   }
 
-  function toJson(palette, tokenName) {
-    const name = sanitizeTokenName(tokenName);
+  function toJson(palette, tokenName, includeMixes) {
     const formatScale = (arr) =>
       arr.map((s) => ({
         step: s.step,
         hex: s.hex,
         rgb: `rgb(${s.rgb.r}, ${s.rgb.g}, ${s.rgb.b})`,
         hsl: `hsl(${s.hsl.h}, ${s.hsl.s}%, ${s.hsl.l}%)`,
-        wcag: {
-          onWhite: {
-            ratio: Number(s.contrastWhite.ratio.toFixed(2)),
-            aa: s.contrastWhite.aaNormal,
-            aaa: s.contrastWhite.aaaNormal,
-          },
-          onDark: {
-            ratio: Number(s.contrastBlack.ratio.toFixed(2)),
-            aa: s.contrastBlack.aaNormal,
-            aaa: s.contrastBlack.aaaNormal,
-          },
+        textColor: s.ink.hex,
+        contrast: {
+          onWhite: Number(s.contrastWhite.ratio.toFixed(2)),
+          onDark: Number(s.contrastBlack.ratio.toFixed(2)),
         },
       }));
-
     const payload = {
-      name,
-      base: {
-        hex: palette.base.hex,
-        hsl: `hsl(${palette.base.h}, ${palette.base.s}%, ${palette.base.l}%)`,
-      },
-      steps: palette.steps,
-      tints: formatScale(palette.tints),
-      shades: formatScale(palette.shades),
-      tones: formatScale(palette.tones),
+      name: sanitizeTokenName(tokenName),
+      base: { hex: palette.base.hex, step: palette.base.step },
+      scale: formatScale(palette.scale),
+      themes: palette.themes,
     };
-
+    if (includeMixes) MIXES.forEach(([, key]) => (payload[key] = formatScale(palette[key])));
     return JSON.stringify(payload, null, 2);
   }
 
-  global.ExportUtils = {
-    toCssVariables,
-    toTailwindConfig,
-    toJson,
+  const FORMATS = {
+    css: { label: 'CSS', render: toCssVariables, file: (n) => `${n}-theme.css` },
+    tailwind4: { label: 'Tailwind v4', render: toTailwindV4, file: (n) => `${n}-tailwind.css` },
+    tailwind3: { label: 'Tailwind v3', render: toTailwindV3, file: () => 'tailwind.config.js' },
+    tokens: { label: 'Design tokens', render: toDesignTokens, file: (n) => `${n}.tokens.json` },
+    json: { label: 'JSON', render: toJson, file: (n) => `${n}-palette.json` },
   };
+
+  global.ExportUtils = { FORMATS, sanitizeTokenName };
 })(window);
