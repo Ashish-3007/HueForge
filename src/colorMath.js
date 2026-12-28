@@ -279,6 +279,124 @@
     };
   }
 
+  /* ---------- Companion colours ---------- */
+
+  /* ---------- Colour combinations ---------- */
+
+  /**
+   * `angles` are turns around the HSL colour wheel from the primary colour, the same
+   * wheel the hue slider uses. The first companion becomes secondary, then accent, then extra.
+   */
+  const HARMONIES = {
+    monochromatic: {
+      label: 'Monochromatic',
+      desc: 'Lighter and darker versions of one hue. Calm, and very hard to get wrong.',
+      use: 'Good for minimal sites, portfolios and dashboards.',
+      angles: [0, 0],
+    },
+    dualtone: {
+      label: 'Dual tone',
+      desc: 'Two colours only, one light and one deep, a short way apart on the wheel.',
+      use: 'Good for posters, covers and bold landing pages.',
+      angles: [-60],
+    },
+    complementary: {
+      label: 'Contrast',
+      desc: 'The colour directly opposite yours, also called complementary. The strongest pull between two hues.',
+      use: 'Good for making buttons and offers stand out.',
+      angles: [180],
+    },
+    analogous: {
+      label: 'Analogous',
+      desc: 'The neighbours on either side of your colour. They blend naturally.',
+      use: 'Good for wellness, nature and storytelling.',
+      angles: [30, -30],
+    },
+    split: {
+      label: 'Split contrast',
+      desc: 'The two colours beside the opposite one. Strong contrast, but softer than a direct opposite.',
+      use: 'Good when you want energy without the clash.',
+      angles: [150, 210],
+    },
+    triad: {
+      label: 'Triad',
+      desc: 'Three colours evenly spaced around the wheel. Lively and balanced.',
+      use: 'Good for playful brands, apps and education.',
+      angles: [120, 240],
+    },
+    square: {
+      label: 'Square',
+      desc: 'Four colours evenly spaced around the wheel. Rich, so let your primary lead.',
+      use: 'Good for illustration, events and charts.',
+      angles: [90, 180, 270],
+    },
+    rectangle: {
+      label: 'Rectangle',
+      desc: 'Two pairs of opposites, also called tetradic. Varied, with a warm side and a cool side.',
+      use: 'Good for shops and brands with several product lines.',
+      angles: [60, 180, 240],
+    },
+  };
+  const DEFAULT_HARMONY = 'analogous';
+  const ROLES = ['primary', 'secondary', 'accent', 'extra'];
+
+  /** The hue a combination turns from. Grays have none, so they borrow a blue. */
+  function wheelHue(rgb) {
+    const hsl = rgbToHslExact(rgb.r, rgb.g, rgb.b);
+    return rgbToOklch(rgb).c < 0.02 ? 220 : hsl.h;
+  }
+
+  /** Colours that go with `rgb`, in role order and without the primary colour itself. */
+  function companionsFor(rgb, key) {
+    const base = rgbToOklch(rgb);
+    if (key === 'monochromatic') {
+      // Two steps of the main scale that sit well clear of the primary colour.
+      const scale = generateScale(rgb);
+      const pin = scale.findIndex((s) => s.isBase);
+      const steps = pin <= 2 ? [5, 8] : pin <= 5 ? [8, 1] : [3, pin >= 8 ? 5 : 9];
+      return steps.map((i) => scale[i].rgb);
+    }
+    const hue = wheelHue(rgb);
+    const { s, l } = rgbToHslExact(rgb.r, rgb.g, rgb.b);
+    return HARMONIES[key].angles.map((angle) => {
+      const turned = hslToRgb((hue + angle + 360) % 360, Math.max(s, 60), clamp(l, 45, 60));
+      const natural = rgbToOklch(turned);
+      if (key === 'dualtone') return oklchToRgb(base.l > 0.68 ? 0.4 : 0.86, Math.min(natural.c, 0.13), natural.h);
+      // Lean towards the lightness where the new hue looks its best, and tame neon greens and pinks.
+      const lightness = clamp(base.l, 0.5, 0.8) * 0.25 + natural.l * 0.75;
+      return oklchToRgb(lightness, Math.min(natural.c, 0.19), natural.h);
+    });
+  }
+
+  /** Full list for one combination: [{ role, rgb, hex, angle }]. `turn` moves companions between roles. */
+  function combine(hex, key, turn = 0) {
+    const rgb = hexToRgb(hex);
+    const { angles } = HARMONIES[key];
+    const companions = companionsFor(rgb, key).map((c, i) => ({ rgb: c, angle: angles[i] }));
+    const shift = turn % companions.length;
+    return [{ rgb, angle: 0 }, ...companions.slice(shift), ...companions.slice(0, shift)].map((c, i) => ({
+      ...c,
+      role: ROLES[i],
+      hex: rgbToHex(c.rgb.r, c.rgb.g, c.rgb.b),
+    }));
+  }
+
+  /** The same colour at ten points around the wheel. */
+  function generateHues(rgb) {
+    const { h, s, l } = rgbToHslExact(rgb.r, rgb.g, rgb.b);
+    if (s === 0) return [];
+    return STEPS.map((_, i) => {
+      if (i === 0) return Object.assign(buildSwatch('0°', rgb), { isBase: true });
+      return buildSwatch(`+${i * 36}°`, hslToRgb((h + i * 36) % 360, s, l));
+    });
+  }
+
+  /** Scale, hues, tints, shades and tones of any one colour. */
+  function explore(hex) {
+    const rgb = hexToRgb(hex);
+    return { scale: generateScale(rgb), hues: generateHues(rgb), ...generateMixes(rgb) };
+  }
+
   /* ---------- Theme roles ---------- */
 
   const STATUS = {
@@ -301,6 +419,15 @@
     ['primary-text', 'surface'],
     ['primary-text', 'primary-soft'],
     ['on-primary-soft', 'primary-soft'],
+    ['on-secondary', 'secondary'],
+    ['on-secondary', 'secondary-hover'],
+    ['on-accent', 'accent'],
+    ['on-accent', 'accent-hover'],
+    ['on-extra', 'extra'],
+    ['on-extra', 'extra-hover'],
+    ['accent-text', 'background'],
+    ['accent-text', 'surface'],
+    ['on-accent-soft', 'accent-soft'],
     ['on-success', 'success'],
     ['on-success-soft', 'success-soft'],
     ['on-warning', 'warning'],
@@ -309,25 +436,52 @@
     ['on-error-soft', 'error-soft'],
   ];
 
-  function generateTheme(baseRgb, mode) {
-    const dark = mode === 'dark';
+  /** Page, card and quiet panel colours. A chosen background sets the tone for all three. */
+  function pagePlanes(chosen, neutral, mode) {
+    if (!chosen) {
+      const dark = mode === 'dark';
+      const planes = [neutral(dark ? 0.16 : 0.985), dark ? neutral(0.205) : WHITE, neutral(dark ? 0.25 : 0.955)];
+      return { dark, planes, neutral };
+    }
+    const { l, c, h } = rgbToOklch(chosen);
+    const own = (l2) => oklchToRgb(clamp(l2, 0, 1), c, h);
+    // What matters is how light the page really is, not which theme it was chosen in.
+    const dark = getContrastRatio(chosen, WHITE) > getContrastRatio(chosen, BLACK);
+    // Mid-tones step away from the text colour, so it stays readable on every plane.
+    let steps;
+    if (dark) steps = l < 0.42 ? [0.045, 0.09] : [-0.04, -0.07];
+    else steps = l > 0.8 ? [0.015, -0.03] : [0.04, 0.07];
+    return { dark, planes: [chosen, own(l + steps[0]), own(l + steps[1])], neutral: own };
+  }
+
+  /** `chosen` may hold the user's own text and background as rgb. */
+  function generateTheme(baseRgb, companions, mode, chosen = {}) {
     const base = rgbToOklch(baseRgb);
-    const neutral = (l) => oklchToRgb(l, Math.min(base.c, 0.014), base.h);
+    const gray = (l) => oklchToRgb(l, Math.min(base.c, 0.014), base.h);
+    const { dark, planes, neutral } = pagePlanes(chosen.background, gray, mode);
+    const [background, surface, muted] = planes;
+    const lift = chosen.background ? rgbToOklch(chosen.background).l : null;
+    const border = lift === null ? neutral(dark ? 0.32 : 0.9) : neutral(lift + (dark ? 0.16 : -0.085));
+    const text = chosen.text || ensureContrast(gray(dark ? 0.97 : 0.21), planes, 4.5);
 
-    const background = neutral(dark ? 0.16 : 0.985);
-    const surface = dark ? neutral(0.205) : WHITE;
-    const muted = neutral(dark ? 0.25 : 0.955);
-    const planes = [background, surface, muted];
-
-    // Keep the exact brand colour unless a button would vanish into the surface.
-    const minVisible = dark ? 3 : 1.2;
-    const primary =
-      getContrastRatio(baseRgb, surface) >= minVisible ? baseRgb : ensureContrast(baseRgb, planes, 3);
-    const onPrimary = bestInk(primary);
-    const p = rgbToOklch(primary);
-    // Hover darkens when the label has contrast to spare, otherwise it moves away from the label.
-    const whiteLabel = onPrimary.label === 'White';
-    const hoverL = whiteLabel ? p.l + (p.l < 0.25 ? 0.12 : -0.06) : p.l + (onPrimary.ratio > 8 ? -0.05 : 0.05);
+    /** Solid fill, hover and label for one chosen colour. */
+    const solid = (rgb) => {
+      // Keep the exact colour unless a button would vanish into the surface.
+      const visible = getContrastRatio(rgb, surface) >= (dark ? 3 : 1.2);
+      const fill = visible ? rgb : ensureContrast(rgb, planes, 3);
+      const label = bestInk(fill);
+      const o = rgbToOklch(fill);
+      // Hover darkens when the label has contrast to spare, otherwise it moves away from the label.
+      const hoverL =
+        label.label === 'White' ? o.l + (o.l < 0.25 ? 0.12 : -0.06) : o.l + (label.ratio > 8 ? -0.05 : 0.05);
+      return { fill, hover: oklchToRgb(hoverL, o.c, o.h), label: label.rgb };
+    };
+    const primary = solid(baseRgb);
+    const secondary = solid(companions.secondary);
+    const accent = solid(companions.accent);
+    const extra = solid(companions.extra);
+    const accentLch = rgbToOklch(companions.accent);
+    const accentSoft = oklchToRgb(dark ? 0.3 : 0.95, Math.min(accentLch.c, dark ? 0.07 : 0.045), accentLch.h);
     const soft = oklchToRgb(dark ? 0.3 : 0.95, Math.min(base.c, dark ? 0.07 : 0.035), base.h);
     const primaryText = ensureContrast(baseRgb, [...planes, soft], 4.5);
 
@@ -335,24 +489,44 @@
       background,
       surface,
       'surface-muted': muted,
-      border: neutral(dark ? 0.32 : 0.9),
-      'border-strong': ensureContrast(neutral(dark ? 0.5 : 0.65), planes, 3),
-      text: neutral(dark ? 0.97 : 0.21),
-      'text-muted': ensureContrast(neutral(dark ? 0.74 : 0.5), planes, 4.5),
-      primary,
-      'primary-hover': oklchToRgb(hoverL, p.c, p.h),
-      'on-primary': onPrimary.rgb,
+      border,
+      'border-strong': ensureContrast(gray(dark ? 0.5 : 0.65), planes, 3),
+      text,
+      'text-muted': ensureContrast(
+        chosen.text ? mixRgb(chosen.text, background, 0.3) : gray(dark ? 0.74 : 0.5),
+        planes,
+        4.5
+      ),
+      primary: primary.fill,
+      'primary-hover': primary.hover,
+      'on-primary': primary.label,
       'primary-text': primaryText,
       'primary-soft': soft,
       'on-primary-soft': ensureContrast(oklchToRgb(dark ? 0.9 : 0.4, base.c * 0.6, base.h), [soft], 4.5),
+      secondary: secondary.fill,
+      'secondary-hover': secondary.hover,
+      'on-secondary': secondary.label,
+      accent: accent.fill,
+      'accent-hover': accent.hover,
+      'on-accent': accent.label,
+      extra: extra.fill,
+      'extra-hover': extra.hover,
+      'on-extra': extra.label,
+      'accent-text': ensureContrast(companions.accent, planes, 4.5),
+      'accent-soft': accentSoft,
+      'on-accent-soft': ensureContrast(
+        oklchToRgb(dark ? 0.9 : 0.4, accentLch.c * 0.6, accentLch.h),
+        [accentSoft],
+        4.5
+      ),
       ring: primaryText,
     };
 
     Object.entries(STATUS).forEach(([name, s]) => {
-      const solid = oklchToRgb(s[mode], s.c, s.h);
+      const fill = oklchToRgb(dark ? s.dark : s.light, s.c, s.h);
       const softBg = oklchToRgb(dark ? 0.29 : 0.955, dark ? 0.06 : 0.04, s.h);
-      roles[name] = solid;
-      roles[`on-${name}`] = bestInk(solid).rgb;
+      roles[name] = fill;
+      roles[`on-${name}`] = bestInk(fill).rgb;
       roles[`${name}-soft`] = softBg;
       roles[`on-${name}-soft`] = ensureContrast(oklchToRgb(dark ? 0.88 : 0.4, 0.1, s.h), [softBg], 4.5);
     });
@@ -371,24 +545,56 @@
     });
   }
 
-  function generatePalette(hex) {
+  /**
+   * Everything the page needs for a primary colour and one combination. `custom` holds the
+   * user's own hexes: { secondary, accent, extra, light: { text, background }, dark: { … } }.
+   */
+  function generatePalette(hex, harmony = DEFAULT_HARMONY, turn = 0, custom = {}) {
     const rgb = hexToRgb(hex);
-    const scale = generateScale(rgb);
+    const combo = combine(hex, harmony, turn);
+    ROLES.slice(1).forEach((role, i) => {
+      // A two-colour combination gains a third if the user picks their own accent.
+      if (!custom[role] || i + 1 > combo.length || (role === 'extra' && !combo[3])) return;
+      const own = hexToRgb(custom[role]);
+      combo[i + 1] = { role, rgb: own, hex: custom[role], angle: wheelHue(own) - wheelHue(rgb), custom: true };
+    });
+    combo.forEach((c) => {
+      c.scale = generateScale(c.rgb);
+    });
+    // Smaller combinations reuse their colours, so every role always has a value.
+    const secondary = combo[1].rgb;
+    const accent = (combo[2] || combo[1]).rgb;
+    const companions = { secondary, accent, extra: (combo[3] || combo[1]).rgb };
+    const theme = (mode) => {
+      const { text, background } = custom[mode] || {};
+      return generateTheme(rgb, companions, mode, {
+        text: text ? hexToRgb(text) : null,
+        background: background ? hexToRgb(background) : null,
+      });
+    };
+    const { scale } = combo[0];
     return {
+      harmony,
       base: {
         rgb,
         hex: rgbToHex(rgb.r, rgb.g, rgb.b),
         hsl: rgbToHsl(rgb.r, rgb.g, rgb.b),
         step: scale.find((s) => s.isBase).step,
       },
+      combo,
       scale,
       ...generateMixes(rgb),
-      themes: { light: generateTheme(rgb, 'light'), dark: generateTheme(rgb, 'dark') },
+      themes: { light: theme('light'), dark: theme('dark') },
     };
   }
 
   global.ColorMath = {
     STEPS,
+    HARMONIES,
+    DEFAULT_HARMONY,
+    combine,
+    explore,
+    wheelHue,
     hslToRgb,
     rgbToHsl,
     rgbToHslExact,

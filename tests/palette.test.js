@@ -62,3 +62,61 @@ test('exports contain the exact base and parse', () => {
   new Function('module', ExportUtils.FORMATS.tailwind3.render(p, 'primary', false))(mod);
   assert.equal(mod.exports.theme.extend.colors.primary.DEFAULT, 'var(--primary)');
 });
+
+test('every combination keeps the main colour, has the right size and meets AA', () => {
+  for (const hex of SAMPLES) {
+    for (const [key, h] of Object.entries(ColorMath.HARMONIES)) {
+      for (let turn = 0; turn < h.angles.length; turn++) {
+        const p = ColorMath.generatePalette(hex, key, turn);
+        assert.equal(p.combo[0].hex, hex);
+        assert.equal(p.combo.length, h.angles.length + 1);
+        assert.equal(new Set(p.combo.map((c) => c.hex)).size, p.combo.length, `${hex} ${key} repeats a colour`);
+        for (const mode of ['light', 'dark']) {
+          assert.deepEqual(ColorMath.checkTheme(p.themes[mode]).filter((c) => !c.pass), [], `${hex} ${key} ${mode}`);
+        }
+      }
+    }
+  }
+});
+
+test('swapping moves the supporting colours between roles without changing them', () => {
+  const hexes = (turn) => ColorMath.combine('#2563EB', 'square', turn).map((c) => c.hex);
+  const [main, a, b, c] = hexes(0);
+  assert.deepEqual(hexes(1), [main, b, c, a]);
+  assert.deepEqual(hexes(3), hexes(0));
+});
+
+test('exports define each CSS variable once per block and include every colour', () => {
+  for (const key of Object.keys(ColorMath.HARMONIES)) {
+    const p = ColorMath.generatePalette('#2563EB', key);
+    for (const name of ['brand', 'primary', 'secondary', 'extra']) {
+      const css = ExportUtils.FORMATS.css.render(p, name, true);
+      for (const block of css.split('}')) {
+        const vars = [...block.matchAll(/^\s*(--[\w-]+):/gm)].map((m) => m[1]);
+        assert.equal(new Set(vars).size, vars.length, `${key} ${name}`);
+      }
+      for (const c of p.combo) assert.ok(css.includes(c.hex), `${key} ${c.role}`);
+    }
+  }
+});
+
+test('chosen colours are kept exactly, and matched text stays readable on any background', () => {
+  for (const background of SAMPLES) {
+    for (const mode of ['light', 'dark']) {
+      const p = ColorMath.generatePalette('#2563EB', 'triad', 0, { accent: '#123456', [mode]: { background } });
+      const theme = p.themes[mode];
+      assert.equal(theme.background, background);
+      assert.equal(p.combo[2].hex, '#123456');
+      assert.deepEqual(ColorMath.checkTheme(theme).filter((c) => !c.pass), [], `${background} ${mode}`);
+    }
+  }
+  const p = ColorMath.generatePalette('#2563EB', 'triad', 0, { light: { text: '#ABCDEF' } });
+  assert.equal(p.themes.light.text, '#ABCDEF');
+  assert.notEqual(p.themes.dark.text, '#ABCDEF');
+});
+
+test('a two-colour combination gains a third with a chosen accent', () => {
+  assert.equal(ColorMath.generatePalette('#2563EB', 'dualtone').combo.length, 2);
+  const { combo } = ColorMath.generatePalette('#2563EB', 'dualtone', 0, { accent: '#FF0000', extra: '#00FF00' });
+  assert.deepEqual(combo.map((c) => c.role), ['primary', 'secondary', 'accent']);
+});
