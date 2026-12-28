@@ -7,6 +7,7 @@ require('../src/colorMath.js');
 require('../src/exportUtils.js');
 const { ColorMath, ExportUtils } = global;
 
+const FONTS = { heading: "'DM Sans', sans-serif", body: "'Inter', sans-serif" };
 const EDGE = ['#2563EB', '#FFE600', '#808080', '#FFFFFF', '#000000', '#FF0000', '#00FF00', '#0000FF', '#0A0A0A', '#FEFEFE'];
 const SAMPLES = [...EDGE];
 for (let r = 0; r < 256; r += 51) for (let g = 0; g < 256; g += 51) for (let b = 0; b < 256; b += 51) SAMPLES.push(ColorMath.rgbToHex(r, g, b));
@@ -53,12 +54,35 @@ test('gray bases have no tones; other mixes never repeat the base', () => {
 test('exports contain the exact base and parse', () => {
   const p = ColorMath.generatePalette('#2563EB');
   for (const [key, f] of Object.entries(ExportUtils.FORMATS)) {
-    const out = f.render(p, 'My Brand', true);
+    const out = f.render(p, 'My Brand', true, FONTS);
     assert.ok(out.includes('#2563EB'), key);
     assert.ok(!out.includes('undefined'), key);
     if (key === 'json' || key === 'tokens') JSON.parse(out);
   }
   const mod = { exports: {} };
-  new Function('module', ExportUtils.FORMATS.tailwind3.render(p, 'primary', false))(mod);
+  new Function('module', ExportUtils.FORMATS.tailwind3.render(p, 'primary', false, FONTS))(mod);
   assert.equal(mod.exports.theme.extend.colors.primary.DEFAULT, 'var(--primary)');
+});
+
+test('themes meet AA for any mix of primary, secondary and accent', () => {
+  for (const primary of EDGE) for (const secondary of EDGE) for (const accent of EDGE) {
+    const p = ColorMath.generatePalette(primary, { secondary, accent });
+    assert.deepEqual(p.colors, { primary, secondary, accent });
+    for (const mode of ['light', 'dark']) {
+      const failing = ColorMath.checkTheme(p.themes[mode]).filter((c) => !c.pass);
+      assert.deepEqual(failing, [], `${primary} ${secondary} ${accent} ${mode}`);
+    }
+  }
+});
+
+test('exported CSS never declares the same variable twice in a block', () => {
+  for (const name of ['brand', 'primary', 'secondary', 'accent']) {
+    for (const key of ['css', 'tailwind4']) {
+      const out = ExportUtils.FORMATS[key].render(ColorMath.generatePalette('#2563EB'), name, true, FONTS);
+      for (const block of out.split('}')) {
+        const names = [...block.matchAll(/^\s*(--[\w-]+):/gm)].map((m) => m[1]);
+        assert.equal(new Set(names).size, names.length, `${key} ${name}`);
+      }
+    }
+  }
 });

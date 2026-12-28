@@ -23,15 +23,18 @@
   const DIP = { vase: 46, jug: 52, cup: 72, bowl: 82 }; // where the glaze ends
   let clipId = 0;
 
-  /** A pot with a dipped glaze: `body` below, `glaze` above. Colours are scale steps. */
+  // A colour is a step of the primary scale (300) or a role name ('accent').
+  const paint = (c) => `var(--pv-${typeof c === 'number' ? 's' : ''}${c})`;
+
+  /** A pot with a dipped glaze: `body` below, `glaze` above. */
   function pot(shape, body, glaze, transform = '') {
     const id = `pvPot${clipId++}`;
     return `
       <g transform="${transform}">
         <clipPath id="${id}"><path clip-rule="evenodd" d="${POTS[shape]}"/></clipPath>
         <g clip-path="url(#${id})">
-          <rect y="${DIP[shape] - 0.5}" width="100" height="120" fill="var(--pv-s${body})"/>
-          <rect width="100" height="${DIP[shape]}" fill="var(--pv-s${glaze})"/>
+          <rect y="${DIP[shape] - 0.5}" width="100" height="120" fill="${paint(body)}"/>
+          <rect width="100" height="${DIP[shape]}" fill="${paint(glaze)}"/>
         </g>
       </g>`;
   }
@@ -42,11 +45,21 @@
   const brand = '<span class="pv-logo"><span class="pv-logo-mark" data-logo></span><span class="pv-logo-name" data-c="brand"></span></span>';
 
   const PRODUCTS = [
-    { name: 'Morning cup', price: '$28', art: ['cup', 300, 700] },
+    { name: 'Morning cup', price: '$28', art: ['cup', 'accent', 700] },
     { name: 'Tall vase', price: '$84', art: ['vase', 800, 400], tag: '<span class="pv-pill pv-pill-warning">2 left</span>' },
-    { name: 'Soup bowl', price: '$36', art: ['bowl', 400, 900] },
+    { name: 'Soup bowl', price: '$36', art: ['bowl', 'secondary', 900] },
     { name: 'Water jug', price: '$62', art: ['jug', 700, 300], tag: '<span class="pv-pill pv-pill-success">Back in stock</span>' },
   ];
+
+  const products = (button) =>
+    PRODUCTS.map(
+      (p) => `
+        <article>
+          <div class="ts-art">${potSvg(...p.art)}${p.tag || ''}</div>
+          <div class="ts-info"><h5>${p.name}</h5><span>${p.price}</span></div>
+          <button type="button" class="pv-btn ${button}" data-add>Add to bag</button>
+        </article>`
+    ).join('');
 
   const landing = `
     <header class="tp-bar">
@@ -66,9 +79,9 @@
       </div>
       <svg class="tl-shelf" viewBox="0 0 520 330" aria-hidden="true">
         ${pot('vase', 50, 800, 'translate(0 58) scale(2.1)')}
-        ${pot('bowl', 800, 300, 'translate(208 106) scale(1.7)')}
-        ${pot('bowl', 300, 50, 'translate(208 8) scale(1.7)')}
-        ${pot('cup', 900, 50, 'translate(384 154) scale(1.3)')}
+        ${pot('bowl', 'secondary', 50, 'translate(208 106) scale(1.7)')}
+        ${pot('bowl', 'accent', 900, 'translate(208 8) scale(1.7)')}
+        ${pot('cup', 900, 'accent', 'translate(384 154) scale(1.3)')}
         <rect y="310" width="520" height="8" fill="var(--pv-s900)"/>
       </svg>
     </section>
@@ -78,11 +91,23 @@
       <div><h4>Weekend classes</h4><p>Learn to throw your first bowl. Clay and firing are included.</p>
         <button type="button" class="pv-btn pv-btn-link tl-link">See class dates</button></div>
     </section>
+    <section class="tl-new">
+      <div class="ts-head"><h4>New from the kiln</h4><button type="button" class="pv-btn pv-btn-secondary pv-btn-sm">See everything</button></div>
+      <div class="ts-grid">${products('pv-btn-outline')}</div>
+    </section>
+    <section class="tl-class">
+      <svg viewBox="0 0 280 151" aria-hidden="true">
+        ${pot('jug', 'accent', 900, 'translate(0 30)')}${pot('cup', 'secondary', 50, 'translate(95 36) scale(.95)')}
+        ${pot('vase', 700, 'accent', 'translate(198 54) scale(.8)')}
+      </svg>
+      <div><h4>Make your own on Saturday</h4><p>Three hours at the wheel, with a teacher for every four people. We fire your pot and post it to you.</p>
+        <button type="button" class="pv-btn tl-accent">Book a class</button></div>
+    </section>
     <section class="tl-signup">
       <h4>Hear about new kiln loads first</h4>
       <div class="tl-form">
         <input type="email" class="pv-input" placeholder="you@example.com" aria-label="Sample email field" />
-        <button type="button" class="pv-btn pv-btn-primary">Subscribe</button>
+        <button type="button" class="pv-btn tl-accent">Subscribe</button>
       </div>
     </section>
     <footer class="tl-footer"><span data-c="brand"></span><span>Open Tuesday to Sunday</span></footer>`;
@@ -104,13 +129,20 @@
       <div class="td-main">
         <div class="td-head">
           <h3>This week</h3>
-          <button type="button" class="pv-btn pv-btn-primary pv-btn-sm">Add order</button>
+          <div class="pv-btn-row">
+            <button type="button" class="pv-btn pv-btn-secondary pv-btn-sm">Print labels</button>
+            <button type="button" class="pv-btn pv-btn-primary pv-btn-sm">Add order</button>
+          </div>
         </div>
         <dl class="td-stats">
           <div><dt>Orders</dt><dd>230</dd></div>
           <div><dt>Sales</dt><dd>$11,480</dd></div>
           <div><dt>Waiting to ship</dt><dd>17</dd></div>
         </dl>
+        <div class="td-goal">
+          <div class="pv-progress-head"><span>Monthly sales goal</span><span>72%</span></div>
+          <div class="pv-progress-track"><div class="pv-progress-fill" style="width:72%"></div></div>
+        </div>
         <section class="td-panel">
           <h4>Orders per day</h4>
           <div class="td-chart" role="img" aria-label="Sample bar chart of orders per day: ${DAYS.map(([d, n]) => `${d} ${n}`).join(', ')}">
@@ -144,7 +176,7 @@
     <header class="tp-bar">
       ${brand}
       <input type="search" class="pv-input ts-search" placeholder="Search products" aria-label="Sample search field" />
-      <button type="button" class="pv-btn pv-btn-tonal pv-btn-sm">Bag (<span data-bag>0</span>)</button>
+      <button type="button" class="pv-btn pv-btn-secondary pv-btn-sm">Bag (<span data-bag>0</span>)</button>
     </header>
     <div class="ts-body">
       <div class="ts-head">
@@ -156,14 +188,7 @@
         </div>
       </div>
       <div class="ts-grid">
-        ${PRODUCTS.map(
-          (p) => `
-        <article>
-          <div class="ts-art">${potSvg(...p.art)}${p.tag || ''}</div>
-          <div class="ts-info"><h4>${p.name}</h4><span>${p.price}</span></div>
-          <button type="button" class="pv-btn pv-btn-primary" data-add>Add to bag</button>
-        </article>`
-        ).join('')}
+        ${products('pv-btn-primary')}
       </div>
     </div>`;
 

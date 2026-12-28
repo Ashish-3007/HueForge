@@ -279,6 +279,29 @@
     };
   }
 
+  /* ---------- Companion colours ---------- */
+
+  /**
+   * Secondary and accent colours that suit a primary. `scheme` holds hue offsets
+   * in degrees, so shuffling the scheme gives new pairings for the same primary.
+   */
+  const DEFAULT_SCHEME = { secondary: -35, accent: 150 };
+
+  function suggestColors(primaryRgb, scheme = DEFAULT_SCHEME) {
+    const p = rgbToOklch(primaryRgb);
+    if (p.c < 0.03) {
+      // Grays have no hue to build on: stay neutral and let the accent bring the colour.
+      return {
+        secondary: oklchToRgb(p.l > 0.6 ? 0.45 : 0.62, 0.02, scheme.secondary + 260),
+        accent: oklchToRgb(0.7, 0.16, scheme.accent),
+      };
+    }
+    return {
+      secondary: oklchToRgb(clamp(p.l > 0.7 ? p.l - 0.25 : p.l + 0.17, 0.5, 0.8), p.c * 0.6, p.h + scheme.secondary),
+      accent: oklchToRgb(0.74, clamp(p.c, 0.13, 0.18), p.h + scheme.accent),
+    };
+  }
+
   /* ---------- Theme roles ---------- */
 
   const STATUS = {
@@ -301,6 +324,13 @@
     ['primary-text', 'surface'],
     ['primary-text', 'primary-soft'],
     ['on-primary-soft', 'primary-soft'],
+    ['on-secondary', 'secondary'],
+    ['on-secondary', 'secondary-hover'],
+    ['on-accent', 'accent'],
+    ['on-accent', 'accent-hover'],
+    ['accent-text', 'background'],
+    ['accent-text', 'surface'],
+    ['on-accent-soft', 'accent-soft'],
     ['on-success', 'success'],
     ['on-success-soft', 'success-soft'],
     ['on-warning', 'warning'],
@@ -309,7 +339,7 @@
     ['on-error-soft', 'error-soft'],
   ];
 
-  function generateTheme(baseRgb, mode) {
+  function generateTheme(baseRgb, companions, mode) {
     const dark = mode === 'dark';
     const base = rgbToOklch(baseRgb);
     const neutral = (l) => oklchToRgb(l, Math.min(base.c, 0.014), base.h);
@@ -319,15 +349,23 @@
     const muted = neutral(dark ? 0.25 : 0.955);
     const planes = [background, surface, muted];
 
-    // Keep the exact brand colour unless a button would vanish into the surface.
-    const minVisible = dark ? 3 : 1.2;
-    const primary =
-      getContrastRatio(baseRgb, surface) >= minVisible ? baseRgb : ensureContrast(baseRgb, planes, 3);
-    const onPrimary = bestInk(primary);
-    const p = rgbToOklch(primary);
-    // Hover darkens when the label has contrast to spare, otherwise it moves away from the label.
-    const whiteLabel = onPrimary.label === 'White';
-    const hoverL = whiteLabel ? p.l + (p.l < 0.25 ? 0.12 : -0.06) : p.l + (onPrimary.ratio > 8 ? -0.05 : 0.05);
+    /** Solid fill, hover and label for one chosen colour. */
+    const solid = (rgb) => {
+      // Keep the exact colour unless a button would vanish into the surface.
+      const visible = getContrastRatio(rgb, surface) >= (dark ? 3 : 1.2);
+      const fill = visible ? rgb : ensureContrast(rgb, planes, 3);
+      const label = bestInk(fill);
+      const o = rgbToOklch(fill);
+      // Hover darkens when the label has contrast to spare, otherwise it moves away from the label.
+      const hoverL =
+        label.label === 'White' ? o.l + (o.l < 0.25 ? 0.12 : -0.06) : o.l + (label.ratio > 8 ? -0.05 : 0.05);
+      return { fill, hover: oklchToRgb(hoverL, o.c, o.h), label: label.rgb };
+    };
+    const primary = solid(baseRgb);
+    const secondary = solid(companions.secondary);
+    const accent = solid(companions.accent);
+    const accentLch = rgbToOklch(companions.accent);
+    const accentSoft = oklchToRgb(dark ? 0.3 : 0.95, Math.min(accentLch.c, dark ? 0.07 : 0.045), accentLch.h);
     const soft = oklchToRgb(dark ? 0.3 : 0.95, Math.min(base.c, dark ? 0.07 : 0.035), base.h);
     const primaryText = ensureContrast(baseRgb, [...planes, soft], 4.5);
 
@@ -339,20 +377,33 @@
       'border-strong': ensureContrast(neutral(dark ? 0.5 : 0.65), planes, 3),
       text: neutral(dark ? 0.97 : 0.21),
       'text-muted': ensureContrast(neutral(dark ? 0.74 : 0.5), planes, 4.5),
-      primary,
-      'primary-hover': oklchToRgb(hoverL, p.c, p.h),
-      'on-primary': onPrimary.rgb,
+      primary: primary.fill,
+      'primary-hover': primary.hover,
+      'on-primary': primary.label,
       'primary-text': primaryText,
       'primary-soft': soft,
       'on-primary-soft': ensureContrast(oklchToRgb(dark ? 0.9 : 0.4, base.c * 0.6, base.h), [soft], 4.5),
+      secondary: secondary.fill,
+      'secondary-hover': secondary.hover,
+      'on-secondary': secondary.label,
+      accent: accent.fill,
+      'accent-hover': accent.hover,
+      'on-accent': accent.label,
+      'accent-text': ensureContrast(companions.accent, planes, 4.5),
+      'accent-soft': accentSoft,
+      'on-accent-soft': ensureContrast(
+        oklchToRgb(dark ? 0.9 : 0.4, accentLch.c * 0.6, accentLch.h),
+        [accentSoft],
+        4.5
+      ),
       ring: primaryText,
     };
 
     Object.entries(STATUS).forEach(([name, s]) => {
-      const solid = oklchToRgb(s[mode], s.c, s.h);
+      const fill = oklchToRgb(s[mode], s.c, s.h);
       const softBg = oklchToRgb(dark ? 0.29 : 0.955, dark ? 0.06 : 0.04, s.h);
-      roles[name] = solid;
-      roles[`on-${name}`] = bestInk(solid).rgb;
+      roles[name] = fill;
+      roles[`on-${name}`] = bestInk(fill).rgb;
       roles[`${name}-soft`] = softBg;
       roles[`on-${name}-soft`] = ensureContrast(oklchToRgb(dark ? 0.88 : 0.4, 0.1, s.h), [softBg], 4.5);
     });
@@ -371,8 +422,13 @@
     });
   }
 
-  function generatePalette(hex) {
+  /** `chosen` may hold hex values for secondary and accent; missing ones are suggested. */
+  function generatePalette(hex, chosen = {}, scheme = DEFAULT_SCHEME) {
     const rgb = hexToRgb(hex);
+    const companions = suggestColors(rgb, scheme);
+    if (chosen.secondary) companions.secondary = hexToRgb(chosen.secondary);
+    if (chosen.accent) companions.accent = hexToRgb(chosen.accent);
+    const toHex = (c) => rgbToHex(c.r, c.g, c.b);
     const scale = generateScale(rgb);
     return {
       base: {
@@ -381,14 +437,19 @@
         hsl: rgbToHsl(rgb.r, rgb.g, rgb.b),
         step: scale.find((s) => s.isBase).step,
       },
+      colors: { primary: toHex(rgb), secondary: toHex(companions.secondary), accent: toHex(companions.accent) },
       scale,
+      secondaryScale: generateScale(companions.secondary),
+      accentScale: generateScale(companions.accent),
       ...generateMixes(rgb),
-      themes: { light: generateTheme(rgb, 'light'), dark: generateTheme(rgb, 'dark') },
+      themes: { light: generateTheme(rgb, companions, 'light'), dark: generateTheme(rgb, companions, 'dark') },
     };
   }
 
   global.ColorMath = {
     STEPS,
+    DEFAULT_SCHEME,
+    oklchToRgb,
     hslToRgb,
     rgbToHsl,
     rgbToHslExact,

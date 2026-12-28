@@ -1,16 +1,18 @@
 # HueForge
 
-Turn one brand colour into an accessible light and dark theme, ready to paste into your code. No dependencies and no build step.
+See your colours on a real website, then copy an accessible light and dark theme into your code. No dependencies and no build step.
 
 ## Features
 
-- **One 50–900 scale**: steps are evenly spaced in OKLCH. Your exact hex is kept, at the step that matches its lightness.
-- **Light and dark theme roles**: background, surface, text, border, primary, success, warning, error and more. Text pairs are adjusted to meet WCAG AA (4.5:1).
-- **Live preview**: see the theme on a landing page, dashboard, online shop, mobile app or component set, in light and dark.
-- **Your own content**: add your logo, name, headline, text and font to the preview. It stays in your browser.
+- **The page is the preview**: a landing page, dashboard, online shop, mobile app or component set fills the window, with one toolbar over it.
+- **Three colours**: choose a primary, and the secondary and accent are suggested to match until you set them yourself.
+- **Lock and shuffle**: lock the colours you like and press space for new ideas.
+- **Your own content**: add your logo, name, text, and heading and body fonts. The logo and text stay in your browser.
+- **Accessible by default**: 35 theme roles each for light and dark, with the text pairs adjusted to meet WCAG AA (4.5:1).
+- **Exact colours**: the hex you enter is kept, at the step of its 50–900 OKLCH scale that matches its lightness.
 - **Contrast checker**: test any text and background pair. If it fails, you get the nearest colour that passes.
-- **Undo, saved palettes and links**: your work is stored in the browser, and a link reopens the same palette.
-- **Export**: CSS variables, Tailwind v4, Tailwind v3, design tokens (DTCG) or JSON. Tints, shades and tones are optional.
+- **Undo, saved palettes and links**: a link reopens the same colours and fonts.
+- **Export**: CSS variables, Tailwind v4, Tailwind v3, design tokens (DTCG) or JSON.
 
 ## Usage
 
