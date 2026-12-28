@@ -15,6 +15,7 @@
   } = window.ColorMath;
 
   const { FORMATS, sanitizeTokenName } = window.ExportUtils;
+  const { TEMPLATES, DEFAULT_CONTENT } = window.PreviewTemplates;
 
   const SUN_ICON =
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
@@ -43,6 +44,9 @@
     includeMixes: false,
     tokenName: 'brand',
     saved: [],
+    template: 'landing',
+    // Only what the user typed. Empty fields fall back to DEFAULT_CONTENT.
+    content: { brand: '', headline: '', text: '', cta: '', font: '', logo: '', logoOnly: false },
     palette: null,
   };
 
@@ -55,6 +59,8 @@
       'randomizeBtn', 'undoBtn', 'redoBtn', 'saveBtn', 'shareBtn', 'savedWrap', 'savedList',
       'scaleDesc', 'scaleGrid', 'tintsGrid', 'shadesGrid', 'tonesGrid', 'rolesLight', 'rolesDark',
       'previewStage', 'previewThemeToggle', 'previewThemeIcon', 'previewThemeLabel',
+      'templateTabs', 'contentToggle', 'contentEditor', 'contentFont', 'contentReset',
+      'logoInput', 'logoPickLabel', 'logoRemove', 'logoOnly', 'logoOnlyWrap',
       'pvPassRate', 'pvRoleCount', 'pvTableBody',
       'fontPicker', 'fontWeight', 'italicToggle', 'baseSizeRange', 'baseSizeValue', 'scaleRatioPicker',
       'typoBgSelect', 'typoFgSelect', 'swapTypoColors', 'typoContrastScoreboard', 'contrastFix',
@@ -115,8 +121,8 @@
 
   function persist() {
     try {
-      const { hex, tokenName, appTheme, saved } = state;
-      localStorage.setItem(STORE_KEY, JSON.stringify({ hex, tokenName, appTheme, saved }));
+      const { hex, tokenName, appTheme, saved, template, content } = state;
+      localStorage.setItem(STORE_KEY, JSON.stringify({ hex, tokenName, appTheme, saved, template, content }));
       return true;
     } catch {
       return false; // storage is off or full; everything else still works
@@ -157,6 +163,14 @@
       state.hex = normalizeHex(data.hex) || state.hex;
       if (typeof data.tokenName === 'string') state.tokenName = data.tokenName.slice(0, 24);
       if (data.appTheme === 'light' || data.appTheme === 'dark') state.appTheme = data.appTheme;
+      if (Object.hasOwn(TEMPLATES, data.template)) state.template = data.template;
+      const content = data.content || {};
+      Object.keys(DEFAULT_CONTENT).forEach((k) => {
+        if (typeof content[k] === 'string') state.content[k] = content[k].slice(0, 220);
+      });
+      if ([...el.fontPicker.options].some((o) => o.value === content.font)) state.content.font = content.font;
+      if (/^data:image\/png;base64,/.test(content.logo)) state.content.logo = content.logo;
+      state.content.logoOnly = content.logoOnly === true;
       if (Array.isArray(data.saved)) {
         state.saved = data.saved
           .filter((p) => p && normalizeHex(p.hex) && typeof p.name === 'string')
@@ -306,6 +320,7 @@
       error: theme.error,
       'on-error': theme['on-error'],
       base: p.base.hex,
+      'surface-muted': theme['surface-muted'],
       'tint-100': step(100),
       'tint-200': step(200),
       'shade-700': step(700),
@@ -315,6 +330,9 @@
     ['success', 'warning', 'error'].forEach((k) => {
       vars[`${k}-soft`] = theme[`${k}-soft`];
       vars[`on-${k}-soft`] = theme[`on-${k}-soft`];
+    });
+    p.scale.forEach((s) => {
+      vars[`s${s.step}`] = s.hex;
     });
     Object.entries(vars).forEach(([k, v]) => el.previewStage.style.setProperty(`--pv-${k}`, v));
     el.previewStage.style.colorScheme = state.previewTheme;
@@ -334,6 +352,97 @@
     el.previewThemeIcon.innerHTML = isDark ? MOON_ICON : SUN_ICON;
     el.previewThemeLabel.textContent = isDark ? 'Dark' : 'Light';
     el.previewThemeToggle.setAttribute('aria-pressed', String(isDark));
+  }
+
+  /* ---------- Preview pages and content ---------- */
+
+  function buildTemplates() {
+    Object.entries(TEMPLATES).forEach(([key, t]) => {
+      if (!t.html) return;
+      const page = document.createElement('div');
+      page.className = `tpl-${key}`;
+      page.dataset.template = key;
+      page.innerHTML = t.html;
+      el.previewStage.append(page);
+    });
+    el.templateTabs.innerHTML = Object.entries(TEMPLATES)
+      .map(([key, t]) => `<button type="button" class="export-tab" data-tab="${key}">${t.label}</button>`)
+      .join('');
+    el.contentFont.replaceChildren(...[...el.fontPicker.options].map((o) => new Option(o.text, o.value)));
+  }
+
+  function renderTemplate() {
+    el.previewStage.querySelectorAll('[data-template]').forEach((page) => {
+      page.hidden = page.dataset.template !== state.template;
+    });
+    el.templateTabs.querySelectorAll('button').forEach((b) => {
+      const active = b.dataset.tab === state.template;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  const contentFields = () => el.contentEditor.querySelectorAll('[data-content]');
+
+  /** Fills the pages. User text only ever goes in through textContent. */
+  function renderContent() {
+    const { content } = state;
+    el.previewStage.querySelectorAll('[data-c]').forEach((node) => {
+      const key = node.dataset.c;
+      node.textContent = content[key].trim() || DEFAULT_CONTENT[key];
+    });
+    el.previewStage.querySelectorAll('[data-logo]').forEach((mark) => {
+      mark.classList.toggle('has-image', Boolean(content.logo));
+      if (!content.logo) {
+        mark.replaceChildren();
+        return;
+      }
+      const img = new Image();
+      img.src = content.logo;
+      img.alt = '';
+      mark.replaceChildren(img);
+    });
+    el.previewStage.classList.toggle('logo-only', Boolean(content.logo) && content.logoOnly);
+    el.previewStage.style.fontFamily = content.font || el.contentFont.options[0].value;
+    el.logoPickLabel.textContent = content.logo ? 'Change logo' : 'Add logo';
+    el.logoRemove.hidden = !content.logo;
+    el.logoOnlyWrap.hidden = !content.logo;
+  }
+
+  function syncContentInputs() {
+    contentFields().forEach((input) => {
+      input.value = state.content[input.dataset.content];
+      input.placeholder = DEFAULT_CONTENT[input.dataset.content];
+    });
+    el.contentFont.value = state.content.font || el.contentFont.options[0].value;
+    el.logoOnly.checked = state.content.logoOnly;
+  }
+
+  /** Redraws the logo as a small PNG so it fits in browser storage. */
+  function readLogo(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        // Some SVGs have no size of their own.
+        const w = img.naturalWidth || 256;
+        const h = img.naturalHeight || 256;
+        // Vector files can be enlarged cleanly; photos and PNGs are only ever shrunk.
+        const fit = Math.min(480 / w, 160 / h);
+        const scale = file.type === 'image/svg+xml' ? fit : Math.min(1, fit);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('unreadable image'));
+      };
+      img.src = url;
+    });
   }
 
   function getTypoOptions() {
@@ -571,11 +680,74 @@
       applyLivePreview();
     });
 
-    document.querySelectorAll('.pv-mini-tab').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('.pv-mini-tab').forEach((t) => t.classList.remove('active'));
-        tab.classList.add('active');
-      });
+    // Preview pages: tabs and the shop bag respond, so interactive states can be seen.
+    let bag = 0;
+    el.previewStage.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      const group = button.closest('.pv-mini-tabs, .td-nav, .tm-tabs');
+      if (group) group.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === button));
+      if (button.matches('[data-add]')) {
+        bag += 1;
+        el.previewStage.querySelector('[data-bag]').textContent = String(bag);
+      }
+    });
+
+    el.templateTabs.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-tab]');
+      if (!tab) return;
+      state.template = tab.dataset.tab;
+      renderTemplate();
+      persist();
+    });
+
+    el.contentToggle.addEventListener('click', () => {
+      const open = el.contentEditor.hidden;
+      el.contentEditor.hidden = !open;
+      el.contentToggle.setAttribute('aria-expanded', String(open));
+      if (open) contentFields()[0].focus();
+    });
+    contentFields().forEach((input) =>
+      input.addEventListener('input', () => {
+        state.content[input.dataset.content] = input.value;
+        renderContent();
+        persist();
+      })
+    );
+    el.contentFont.addEventListener('change', () => {
+      state.content.font = el.contentFont.value;
+      renderContent();
+      persist();
+    });
+    el.logoInput.addEventListener('change', async () => {
+      const file = el.logoInput.files[0];
+      el.logoInput.value = ''; // lets the same file be picked again
+      if (!file) return;
+      try {
+        state.content.logo = await readLogo(file);
+      } catch {
+        showToast("Couldn't read that file. Use a PNG, JPG, WebP or SVG image.");
+        return;
+      }
+      renderContent();
+      if (!persist()) showToast('Logo added until you close this tab. Browser storage is full or off.');
+    });
+    el.logoRemove.addEventListener('click', () => {
+      state.content.logo = '';
+      renderContent();
+      persist();
+      el.logoInput.focus();
+    });
+    el.logoOnly.addEventListener('change', () => {
+      state.content.logoOnly = el.logoOnly.checked;
+      renderContent();
+      persist();
+    });
+    el.contentReset.addEventListener('click', () => {
+      Object.assign(state.content, { brand: '', headline: '', text: '', cta: '', font: '', logo: '', logoOnly: false });
+      syncContentInputs();
+      renderContent();
+      persist();
     });
 
     // Typography
@@ -652,8 +824,12 @@
     });
   }
 
+  buildTemplates();
   restore();
   bindEvents();
+  syncContentInputs();
+  renderContent();
+  renderTemplate();
   el.tokenNameInput.value = state.tokenName;
   applyAppTheme();
   setHex(state.hex);

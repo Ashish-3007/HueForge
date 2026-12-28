@@ -148,10 +148,10 @@
       <div class="section-header">
         <div>
           <h2 class="section-title">Live preview</h2>
-          <p class="section-desc">Your light and dark themes on real interface components.</p>
+          <p class="section-desc">See your theme on real pages, with your own name, logo and words.</p>
         </div>
         <div class="preview-theme-toggle">
-          <span class="field-label">Theme</span>
+          <button type="button" class="btn-studio btn-studio-outline" id="contentToggle" aria-expanded="false" aria-controls="contentEditor">Use your own content</button>
           <button type="button" class="btn-studio btn-studio-outline" id="previewThemeToggle" aria-pressed="true">
             <span class="theme-icon" id="previewThemeIcon" aria-hidden="true">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -161,13 +161,49 @@
         </div>
       </div>
 
+      <div class="template-tabs" id="templateTabs" role="group" aria-label="Preview page"></div>
+
+      <div class="content-editor" id="contentEditor" hidden>
+        <div class="field-group">
+          <label class="field-label" for="contentBrand">Brand name</label>
+          <input type="text" id="contentBrand" class="studio-input" data-content="brand" maxlength="40" autocomplete="off" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="contentCta">Button text</label>
+          <input type="text" id="contentCta" class="studio-input" data-content="cta" maxlength="40" autocomplete="off" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="contentFont">Font</label>
+          <select id="contentFont" class="studio-input"></select>
+        </div>
+        <div class="field-group content-wide">
+          <label class="field-label" for="contentHeadline">Headline</label>
+          <input type="text" id="contentHeadline" class="studio-input" data-content="headline" maxlength="90" autocomplete="off" />
+        </div>
+        <div class="field-group content-wide">
+          <label class="field-label" for="contentText">Description</label>
+          <textarea id="contentText" class="studio-input" data-content="text" maxlength="220" rows="2"></textarea>
+        </div>
+        <div class="content-logo content-wide">
+          <label class="btn-studio btn-studio-outline logo-pick">
+            <input type="file" id="logoInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
+            <span id="logoPickLabel">Add logo</span>
+          </label>
+          <button type="button" class="btn-studio btn-studio-ghost" id="logoRemove" hidden>Remove logo</button>
+          <label class="check" id="logoOnlyWrap" hidden><input type="checkbox" id="logoOnly" /> Hide the name beside the logo</label>
+          <button type="button" class="btn-studio btn-studio-ghost content-reset" id="contentReset">Reset content</button>
+        </div>
+        <p class="content-note content-wide">Everything stays in this browser. Links you share include your colour and its name, not this content.</p>
+      </div>
+
       <div class="preview-stage" id="previewStage" data-preview-theme="dark">
+        <div class="tpl-components" data-template="components">
         <!-- Website Top Navigation -->
         <div class="pv-navbar">
           <div class="pv-nav-left">
             <div class="pv-logo">
-              <span class="pv-logo-mark"></span>
-              <span>Acme Studio</span>
+              <span class="pv-logo-mark" data-logo></span>
+              <span class="pv-logo-name" data-c="brand"></span>
             </div>
             <div class="pv-nav-links">
               <a href="javascript:void(0)" class="pv-nav-link active">Overview</a>
@@ -432,6 +468,7 @@
             </div>
           </div>
         </div>
+        </div>
       </div>
     </section>
 
@@ -593,6 +630,7 @@
 
   <script defer src="src/colorMath.js"></script>
   <script defer src="src/exportUtils.js"></script>
+  <script defer src="src/previewTemplates.js"></script>
   <script defer src="src/app.js"></script>
 </body>
 </html>
