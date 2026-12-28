@@ -15,100 +15,89 @@
 </head>
 <body>
   <header class="studio-header">
-    <div class="header-inner">
-      <div class="brand">
-        <span class="brand-dot" id="headerBrandDot" aria-hidden="true"></span>
-        <div>
-          <h1 class="brand-title">HueForge</h1>
-          <p class="brand-sub">Find the colours that go with yours</p>
-        </div>
-      </div>
-
-      <nav class="header-nav" aria-label="Sections">
-        <a href="#coloursSection" class="nav-pill">Colours</a>
-        <a href="#previewSection" class="nav-pill">Preview</a>
-        <a href="#paletteSection" class="nav-pill">Shades</a>
-        <a href="#typographySection" class="nav-pill">Typography</a>
-        <a href="#exportSection" class="nav-pill">Export</a>
-      </nav>
-
-      <div class="header-actions">
-        <a href="#exportSection" class="btn-studio btn-studio-primary" id="headerExportBtn">
-          Export
-        </a>
-      </div>
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <h1 class="brand-title">HueForge</h1>
+    </div>
+    <nav class="header-nav" aria-label="Sections">
+      <a href="#coloursSection">Colours</a>
+      <a href="#previewSection">Preview</a>
+      <a href="#paletteSection">Shades</a>
+      <a href="#typographySection">Typography</a>
+      <a href="#exportSection">Export</a>
+    </nav>
+    <div class="mode-switch" role="group" aria-label="Theme">
+      <button type="button" data-mode="light">Light</button>
+      <button type="button" data-mode="dark">Dark</button>
     </div>
   </header>
 
   <main class="studio-main">
     <!-- 1. Colours and combinations -->
     <section id="coloursSection" aria-labelledby="coloursTitle">
-      <div class="top-bar">
+      <div class="section-header">
         <div>
           <h2 class="section-title" id="coloursTitle">Your colours</h2>
-          <p class="section-desc">Start with your primary. The rest are matched to it until you change them.</p>
+          <p class="section-desc">Set your primary. The others follow it until you change them.</p>
         </div>
-        <div class="top-actions">
-          <div class="mode-switch" role="group" aria-label="Theme">
-            <button type="button" data-mode="light">Light</button>
-            <button type="button" data-mode="dark">Dark</button>
-          </div>
-          <button type="button" class="btn-studio btn-studio-outline" id="randomizeBtn">
+        <div class="actions">
+          <button type="button" class="btn-studio btn-icon" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+          </button>
+          <button type="button" class="btn-studio btn-icon" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+          </button>
+          <button type="button" class="btn-studio" id="saveBtn">Save</button>
+          <button type="button" class="btn-studio" id="shareBtn">Copy link</button>
+          <button type="button" class="btn-studio btn-studio-primary" id="randomizeBtn">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
             Randomize
           </button>
-          <button type="button" class="btn-studio btn-studio-outline" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
-          </button>
-          <button type="button" class="btn-studio btn-studio-outline" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
-          </button>
-          <button type="button" class="btn-studio btn-studio-outline" id="saveBtn">Save palette</button>
-          <button type="button" class="btn-studio btn-studio-outline" id="shareBtn">Copy link</button>
         </div>
       </div>
 
       <div class="fields" id="fields"></div>
+
+      <div class="hue-editor">
+        <label for="hueBar" id="hueLabel"></label>
+        <input type="range" id="hueBar" class="range-slider hue-slider" min="0" max="360" />
+        <div class="hue-tools">
+          <button type="button" class="text-button" id="matchBtn">Match to primary</button>
+          <input type="color" id="picker" class="picker" title="Open the colour picker" />
+        </div>
+      </div>
       <div class="contrast-fix" id="textWarning" aria-live="polite" hidden></div>
 
-      <h3 class="combo-heading">Combinations that go with your primary</h3>
-      <div class="combo-grid" id="comboGrid" role="group" aria-label="Combinations"></div>
-      <div class="combo-detail">
-        <div class="wheel" id="wheel" role="img"></div>
-        <div class="combo-info">
-          <h4 class="combo-name" id="comboName" aria-live="polite"></h4>
-          <p class="combo-desc" id="comboDesc"></p>
+      <div class="split combos">
+        <div class="combo-detail">
+          <div class="wheel" id="wheel" role="img"></div>
+          <div>
+            <h3 class="combo-name" id="comboName" aria-live="polite"></h3>
+            <p class="combo-desc" id="comboDesc"></p>
+            <button type="button" class="text-button" id="comboSwap">Swap supporting colours</button>
+          </div>
         </div>
-        <button type="button" class="btn-studio btn-studio-outline" id="comboSwap">Swap supporting colours</button>
+        <div class="combo-grid" id="comboGrid" role="group" aria-label="Combinations"></div>
       </div>
 
       <div class="saved" id="savedWrap" hidden>
-        <h3 class="combo-heading">Saved palettes</h3>
+        <h3 class="sub-title">Saved</h3>
         <ul class="saved-list" id="savedList"></ul>
       </div>
     </section>
 
     <!-- 2. Live preview -->
-    <section id="previewSection" class="preview-section" aria-label="Live UI Preview">
+    <section id="previewSection" aria-label="Live UI Preview">
       <div class="section-header">
-        <div>
-          <h2 class="section-title">Live preview</h2>
-          <p class="section-desc">See how the colours work together on real pages. Add your own name, logo and words.</p>
-        </div>
-        <div class="preview-theme-toggle">
-          <label class="preview-combo"><span class="field-label">Combination</span>
-            <select id="comboSelect" class="studio-input"></select></label>
-          <button type="button" class="btn-studio btn-studio-outline" id="contentToggle" aria-expanded="false" aria-controls="contentEditor">Use your own content</button>
-          <button type="button" class="btn-studio btn-studio-outline" id="previewThemeToggle" aria-pressed="true">
-            <span class="theme-icon" id="previewThemeIcon" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-            </span>
-            <span id="previewThemeLabel">Dark Mode</span>
-          </button>
+        <h2 class="section-title">Live preview</h2>
+      </div>
+      <div class="preview-bar">
+        <div class="tabs" id="templateTabs" role="group" aria-label="Preview page"></div>
+        <div class="actions">
+          <select id="comboSelect" class="studio-input" aria-label="Combination"></select>
+          <button type="button" class="btn-studio" id="contentToggle" aria-expanded="false" aria-controls="contentEditor">Use your own content</button>
         </div>
       </div>
-
-      <div class="template-tabs" id="templateTabs" role="group" aria-label="Preview page"></div>
 
       <div class="content-editor" id="contentEditor" hidden>
         <div class="field-group">
@@ -132,15 +121,15 @@
           <textarea id="contentText" class="studio-input" data-content="text" maxlength="220" rows="2"></textarea>
         </div>
         <div class="content-logo content-wide">
-          <label class="btn-studio btn-studio-outline logo-pick">
+          <label class="btn-studio logo-pick">
             <input type="file" id="logoInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
             <span id="logoPickLabel">Add logo</span>
           </label>
           <button type="button" class="btn-studio btn-studio-ghost" id="logoRemove" hidden>Remove logo</button>
           <label class="check" id="logoOnlyWrap" hidden><input type="checkbox" id="logoOnly" /> Hide the name beside the logo</label>
-          <button type="button" class="btn-studio btn-studio-ghost content-reset" id="contentReset">Reset content</button>
+          <button type="button" class="btn-studio content-reset" id="contentReset">Reset content</button>
         </div>
-        <p class="content-note content-wide">Everything stays in this browser. Links you share include your colours and their name, not this content.</p>
+        <p class="content-note content-wide">This stays in your browser and is not part of shared links.</p>
       </div>
 
       <div class="preview-stage" id="previewStage" data-preview-theme="dark">
@@ -423,56 +412,64 @@
     </section>
 
     <!-- 3. Hues, tints, shades and tones -->
-    <section id="paletteSection" class="palette-section" aria-labelledby="paletteTitle">
+    <section id="paletteSection" aria-labelledby="paletteTitle">
       <div class="section-header">
         <div>
           <h2 class="section-title" id="paletteTitle">Hues, tints, shades and tones</h2>
-          <p class="section-desc" id="scaleDesc"></p>
+          <p class="section-desc">Click any colour to copy it.</p>
         </div>
-        <div class="export-tabs" id="exploreTabs" role="group" aria-label="Colour to explore"></div>
+        <div class="tabs" id="exploreTabs" role="group" aria-label="Colour to explore"></div>
       </div>
-      <div class="scale-block">
-        <h3 class="scale-title">Hues</h3>
-        <p class="scale-sub">The same strength and lightness, turned around the colour wheel</p>
+      <div class="split scale-block">
+        <div>
+          <h3 class="sub-title">Hues</h3>
+          <p class="scale-sub">Turned around the wheel</p>
+        </div>
         <div class="swatch-grid" id="huesGrid"></div>
       </div>
-      <div class="scale-block">
-        <h3 class="scale-title">Tints</h3>
-        <p class="scale-sub">Mixed with white</p>
+      <div class="split scale-block">
+        <div>
+          <h3 class="sub-title">Tints</h3>
+          <p class="scale-sub">Mixed with white</p>
+        </div>
         <div class="swatch-grid" id="tintsGrid"></div>
       </div>
-      <div class="scale-block">
-        <h3 class="scale-title">Shades</h3>
-        <p class="scale-sub">Mixed with black</p>
+      <div class="split scale-block">
+        <div>
+          <h3 class="sub-title">Shades</h3>
+          <p class="scale-sub">Mixed with black</p>
+        </div>
         <div class="swatch-grid" id="shadesGrid"></div>
       </div>
-      <div class="scale-block">
-        <h3 class="scale-title">Tones</h3>
-        <p class="scale-sub">Mixed with gray</p>
+      <div class="split scale-block">
+        <div>
+          <h3 class="sub-title">Tones</h3>
+          <p class="scale-sub">Mixed with gray</p>
+        </div>
         <div class="swatch-grid" id="tonesGrid"></div>
       </div>
-      <div class="scale-block">
-        <h3 class="scale-title">Full scale</h3>
-        <p class="scale-sub">Light to dark in even steps, for backgrounds, borders and text</p>
+      <div class="split scale-block">
+        <div>
+          <h3 class="sub-title">Full scale</h3>
+          <p class="scale-sub">Even steps, light to dark</p>
+        </div>
         <div class="swatch-grid" id="scaleGrid"></div>
       </div>
     </section>
 
     <!-- 4. Typography -->
-    <section id="typographySection" class="typography-section" aria-label="Typography Panel">
+    <section id="typographySection" aria-labelledby="typographyTitle">
       <div class="section-header">
         <div>
-          <h2 class="section-title">Text and typography</h2>
-          <p class="section-desc">Try fonts and sizes in your colours, and check any pair is easy to read. The font also changes the live preview.</p>
+          <h2 class="section-title" id="typographyTitle">Text and typography</h2>
+          <p class="section-desc">The font you choose also changes the live preview.</p>
         </div>
       </div>
-
-      <div class="typo-layout">
-        <div class="typo-controls card-studio">
-          <div class="typo-control-grid">
-            <div class="field-group">
-              <label class="field-label" for="fontPicker">Font Family</label>
-              <select id="fontPicker" class="studio-input">
+      <div class="split">
+        <div class="typo-controls">
+          <div class="field-group span-all">
+            <label class="field-label" for="fontPicker">Font</label>
+            <select id="fontPicker" class="studio-input">
                 <option value="'Inter', system-ui, sans-serif">Inter (Sans)</option>
                 <option value="'Plus Jakarta Sans', system-ui, sans-serif">Plus Jakarta Sans</option>
                 <option value="'Space Grotesk', system-ui, sans-serif">Space Grotesk</option>
@@ -482,78 +479,56 @@
                 <option value="'JetBrains Mono', monospace">JetBrains Mono (Mono)</option>
                 <option value="system-ui, -apple-system, sans-serif">System UI</option>
               </select>
-            </div>
-
-            <div class="field-group">
-              <label class="field-label" for="fontWeight">Weight</label>
-              <select id="fontWeight" class="studio-input">
-                <option value="300">300 — Light</option>
-                <option value="400" selected>400 — Regular</option>
-                <option value="500">500 — Medium</option>
-                <option value="600">600 — SemiBold</option>
-                <option value="700">700 — Bold</option>
-                <option value="800">800 — ExtraBold</option>
-              </select>
-            </div>
-
-            <div class="field-group">
-              <span class="field-label">Style</span>
-              <button type="button" id="italicToggle" class="btn-studio btn-studio-outline toggle-btn" aria-pressed="false">
-                <em>Italic</em>: Off
-              </button>
-            </div>
-
-            <div class="field-group">
-              <div class="slider-head">
-                <label class="field-label" for="baseSizeRange">Base Size</label>
-                <span class="slider-val" id="baseSizeValue">16px</span>
-              </div>
-              <input type="range" id="baseSizeRange" class="range-slider" min="13" max="22" value="16" />
-            </div>
-
-            <div class="field-group">
-              <label class="field-label" for="scaleRatioPicker">Type Scale Ratio</label>
-              <select id="scaleRatioPicker" class="studio-input">
-                <option value="1.125">1.125 — Major Second</option>
-                <option value="1.2" selected>1.200 — Minor Third</option>
-                <option value="1.25">1.250 — Major Third</option>
-                <option value="1.333">1.333 — Perfect Fourth</option>
-              </select>
-            </div>
           </div>
-
-          <hr class="divider" />
-
-          <div class="contrast-pair-controls">
-            <div class="field-group">
-              <label class="field-label" for="typoBgSelect">Background Colour</label>
-              <select id="typoBgSelect" class="studio-input"></select>
-            </div>
-
-            <button type="button" class="btn-studio btn-studio-ghost swap-btn" id="swapTypoColors" title="Swap text and background" aria-label="Swap text and background">
-              ⇄
-            </button>
-
-            <div class="field-group">
-              <label class="field-label" for="typoFgSelect">Text Colour</label>
-              <select id="typoFgSelect" class="studio-input"></select>
-            </div>
+          <div class="field-group">
+            <label class="field-label" for="fontWeight">Weight</label>
+            <select id="fontWeight" class="studio-input">
+                <option value="300">300 Light</option>
+                <option value="400" selected>400 Regular</option>
+                <option value="500">500 Medium</option>
+                <option value="600">600 SemiBold</option>
+                <option value="700">700 Bold</option>
+                <option value="800">800 ExtraBold</option>
+              </select>
           </div>
-
-          <div class="typo-contrast-scoreboard" id="typoContrastScoreboard"></div>
-          <div class="contrast-fix" id="contrastFix" aria-live="polite" hidden></div>
+          <div class="field-group">
+            <span class="field-label">Style</span>
+            <button type="button" id="italicToggle" class="btn-studio toggle-btn" aria-pressed="false">Italic</button>
+          </div>
+          <div class="field-group">
+            <div class="slider-head">
+              <label class="field-label" for="baseSizeRange">Size</label>
+              <span class="slider-val" id="baseSizeValue">16px</span>
+            </div>
+            <div class="size-row"><input type="range" id="baseSizeRange" class="range-slider" min="13" max="22" value="16" /></div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="scaleRatioPicker">Scale ratio</label>
+            <select id="scaleRatioPicker" class="studio-input">
+                <option value="1.125">1.125</option>
+                <option value="1.2" selected>1.200</option>
+                <option value="1.25">1.250</option>
+                <option value="1.333">1.333</option>
+              </select>
+          </div>
+          <div class="field-group span-all">
+            <label class="field-label" for="typoFgSelect">Text</label>
+            <select id="typoFgSelect" class="studio-input"></select>
+          </div>
+          <div class="field-group span-all">
+            <label class="field-label" for="typoBgSelect">Background</label>
+            <select id="typoBgSelect" class="studio-input"></select>
+          </div>
+          <div class="contrast-result span-all" id="contrastResult" aria-live="polite"></div>
+          <div class="contrast-fix span-all" id="contrastFix" aria-live="polite" hidden></div>
+          <div class="span-all"><button type="button" class="text-button" id="swapTypoColors">Swap text and background</button></div>
         </div>
 
-        <div class="typo-specimen card-studio" id="typoSpecimenBox">
-          <div class="specimen-meta">
-            <span class="specimen-chip" id="specimenFontMeta">Inter · 400 · 16px</span>
-            <span class="specimen-chip" id="specimenColorMeta">#2563EB on #FFFFFF</span>
-          </div>
-          <div class="specimen-sample" id="specimenSample">
-            <p class="specimen-eyebrow">TYPOGRAPHY &amp; LEGIBILITY</p>
-            <h3 class="specimen-heading" id="specimenHeading">Design with calibrated contrast.</h3>
+        <div class="typo-specimen" id="typoSpecimenBox">
+          <div>
+            <h3 class="specimen-heading" id="specimenHeading">Good type is easy to read</h3>
             <p class="specimen-body" id="specimenBody">
-              Every colour scale should feel effortless to read. Adjust the font family, weight, italic style, and modular scale to verify how body copy and headings perform on your chosen surface.
+              Check how a paragraph feels at this size and weight. If you notice the letters before the words, try a heavier weight or a stronger contrast.
             </p>
           </div>
           <div class="type-scale-list" id="typeScaleList"></div>
@@ -562,43 +537,36 @@
     </section>
 
     <!-- 5. Export -->
-    <section id="exportSection" class="export-section" aria-label="Export">
+    <section id="exportSection" aria-labelledby="exportTitle">
       <div class="section-header">
-        <div>
-          <h2 class="section-title">Export</h2>
-          <p class="section-desc">All your colours for light and dark, ready to paste into your code.</p>
-        </div>
-        <div class="export-token-name">
-          <label class="field-label" for="tokenNameInput">Colour name</label>
-          <input type="text" id="tokenNameInput" class="studio-input" value="brand" maxlength="24" />
-        </div>
+        <h2 class="section-title" id="exportTitle">Export</h2>
       </div>
-
-      <div class="export-card card-studio">
-        <div class="export-toolbar">
-          <div class="export-tabs" id="exportTabs" role="group" aria-label="Export format"></div>
-          <div class="export-actions">
-            <button type="button" class="btn-studio btn-studio-outline" id="copyExportBtn">Copy Code</button>
-            <button type="button" class="btn-studio btn-studio-primary" id="downloadExportBtn">Download</button>
+      <div class="split">
+        <div class="export-controls">
+          <div class="tabs" id="exportTabs" role="group" aria-label="Export format"></div>
+          <div class="field-group">
+            <label class="field-label" for="tokenNameInput">Name for your primary</label>
+            <input type="text" id="tokenNameInput" class="studio-input" value="brand" maxlength="24" />
           </div>
-        </div>
-        <div class="export-options">
           <label class="check"><input type="checkbox" id="includeMixes" /> Include tints, shades and tones</label>
-          <p id="exportHint"></p>
+          <div class="actions">
+            <button type="button" class="btn-studio btn-studio-primary" id="copyExportBtn">Copy code</button>
+            <button type="button" class="btn-studio" id="downloadExportBtn">Download</button>
+          </div>
+          <p class="export-hint" id="exportHint"></p>
         </div>
         <pre class="export-code" tabindex="0" aria-label="Export code"><code id="exportCodeOutput"></code></pre>
       </div>
 
       <details class="all-roles">
         <summary>Every theme colour, light and dark</summary>
-        <p class="section-desc">What each colour in the export is for. Click one to copy its hex.</p>
       <div class="roles-layout">
         <div>
-          <h3 class="scale-title">Light</h3>
+          <h3 class="sub-title">Light</h3>
           <div class="roles-grid" id="rolesLight"></div>
         </div>
         <div>
-          <h3 class="scale-title">Dark</h3>
+          <h3 class="sub-title">Dark</h3>
           <div class="roles-grid" id="rolesDark"></div>
         </div>
       </div>

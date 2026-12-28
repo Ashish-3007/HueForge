@@ -22,11 +22,6 @@
   const { FORMATS, sanitizeTokenName } = window.ExportUtils;
   const { TEMPLATES, DEFAULT_CONTENT } = window.PreviewTemplates;
 
-  const SUN_ICON =
-    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
-  const MOON_ICON =
-    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
-
   const STORE_KEY = 'hueforge.v1';
   const ROLE_NAMES = {
     text: 'Text',
@@ -50,6 +45,7 @@
     hex: '#2563EB', // the exact primary colour; everything else is matched to it
     harmony: DEFAULT_HARMONY, // a key of HARMONIES
     turn: 0, // how many places the supporting colours have moved between roles
+    active: 'primary', // the colour the hue bar changes
     explore: 'primary', // the colour shown under hues, tints, shades and tones
     custom: structuredClone(NO_CUSTOM), // colours the user picked instead of the matched ones
     appTheme: 'dark', // 'light' | 'dark'
@@ -76,17 +72,17 @@
 
   const el = Object.fromEntries(
     [
-      'fields', 'textWarning',
+      'fields', 'hueLabel', 'hueBar', 'matchBtn', 'picker', 'textWarning',
       'randomizeBtn', 'undoBtn', 'redoBtn', 'saveBtn', 'shareBtn', 'savedWrap', 'savedList',
       'comboGrid', 'comboSelect', 'wheel', 'comboName', 'comboDesc', 'comboSwap',
-      'exploreTabs', 'scaleDesc', 'scaleGrid', 'huesGrid', 'tintsGrid', 'shadesGrid', 'tonesGrid', 'rolesLight', 'rolesDark',
-      'previewStage', 'previewThemeToggle', 'previewThemeIcon', 'previewThemeLabel',
+      'exploreTabs', 'scaleGrid', 'huesGrid', 'tintsGrid', 'shadesGrid', 'tonesGrid', 'rolesLight', 'rolesDark',
+      'previewStage',
       'templateTabs', 'contentToggle', 'contentEditor', 'contentFont', 'contentReset',
       'logoInput', 'logoPickLabel', 'logoRemove', 'logoOnly', 'logoOnlyWrap',
       'pvPassRate', 'pvRoleCount', 'pvTableBody',
       'fontPicker', 'fontWeight', 'italicToggle', 'baseSizeRange', 'baseSizeValue', 'scaleRatioPicker',
-      'typoBgSelect', 'typoFgSelect', 'swapTypoColors', 'typoContrastScoreboard', 'contrastFix',
-      'typoSpecimenBox', 'specimenFontMeta', 'specimenColorMeta', 'specimenHeading', 'specimenBody', 'typeScaleList',
+      'typoBgSelect', 'typoFgSelect', 'swapTypoColors', 'contrastResult', 'contrastFix',
+      'typoSpecimenBox', 'specimenHeading', 'specimenBody', 'typeScaleList',
       'tokenNameInput', 'exportTabs', 'includeMixes', 'exportHint', 'exportCodeOutput', 'copyExportBtn',
       'downloadExportBtn', 'toast',
     ].map((id) => [id, document.getElementById(id)])
@@ -341,24 +337,21 @@
       .map(
         ([field, name]) => `
       <div class="field" data-field="${field}">
-        <input type="color" class="field-swatch" aria-label="${name} colour picker" title="Open the colour picker" />
-        <div class="field-row">
-          <label class="field-name" for="hex-${field}">${name}</label>
-          <input type="text" id="hex-${field}" class="studio-input mono-input" maxlength="7" spellcheck="false" autocomplete="off" />
-        </div>
-        <input type="range" class="range-slider hue-slider" min="0" max="360" aria-label="${name} hue" />
-        <div class="field-note"></div>
+        <button type="button" class="field-select" aria-label="Edit ${name.toLowerCase()}"></button>
+        <span class="field-name" aria-hidden="true">${name}</span>
+        <input type="text" class="field-hex" id="hex-${field}" aria-label="${name} hex code" maxlength="7" spellcheck="false" autocomplete="off" />
       </div>`
       )
       .join('');
     el.fields.querySelectorAll('.field').forEach((node) => {
       const { field } = node.dataset;
-      const [picker, hexInput, hueBar] = node.querySelectorAll('input');
-
-      hueBar.addEventListener('input', () => setHue(field, Number(hueBar.value)));
-      hueBar.addEventListener('change', commit);
-      picker.addEventListener('input', () => setField(field, normalizeHex(picker.value)));
-      picker.addEventListener('change', commit);
+      const hexInput = node.querySelector('input');
+      const select = () => {
+        state.active = field;
+        renderFields();
+      };
+      node.querySelector('button').addEventListener('click', select);
+      hexInput.addEventListener('focus', select);
 
       // Update live once six digits are in; short forms wait for Enter or blur.
       hexInput.addEventListener('input', () => {
@@ -376,36 +369,41 @@
       hexInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') hexInput.blur();
       });
-      node.querySelector('.field-note').addEventListener('click', (e) => {
-        if (!e.target.closest('button')) return;
-        setField(field, null);
-        commit();
-        hexInput.focus();
-      });
+    });
+
+    el.hueBar.addEventListener('input', () => setHue(state.active, Number(el.hueBar.value)));
+    el.hueBar.addEventListener('change', commit);
+    el.picker.addEventListener('input', () => setField(state.active, normalizeHex(el.picker.value)));
+    el.picker.addEventListener('change', commit);
+    el.matchBtn.addEventListener('click', () => {
+      setField(state.active, null);
+      commit();
+      el.hueBar.focus();
     });
   }
 
-  function fieldNote(field) {
-    if (field === 'primary') return 'Everything else follows this';
-    if (isCustom(field)) return '<button type="button">Match to primary</button>';
-    if (field === 'accent' && !state.palette.combo[2]) return 'Same as secondary';
-    return 'Matched to primary';
-  }
-
   function renderFields() {
+    // The fourth colour goes away with the combination that had it.
+    if (!fieldHex(state.active)) state.active = 'primary';
+    const { active } = state;
     el.fields.querySelectorAll('.field').forEach((node) => {
       const { field } = node.dataset;
       const hex = fieldHex(field);
       node.hidden = !hex;
       if (!hex) return;
-      const [picker, hexInput, hueBar] = node.querySelectorAll('input');
-      picker.value = hex.toLowerCase();
+      node.style.background = hex;
+      node.style.color = bestInk(hexToRgb(hex)).hex;
+      node.classList.toggle('selected', field === active);
+      node.querySelector('button').setAttribute('aria-pressed', String(field === active));
+      const hexInput = node.querySelector('input');
       if (document.activeElement !== hexInput) hexInput.value = hex;
-      hueBar.value = Math.round(hslFor(field).h);
-      const note = node.querySelector('.field-note');
-      const html = fieldNote(field);
-      if (note.innerHTML !== html) note.innerHTML = html;
     });
+    const name = ROLE_NAMES[active];
+    el.hueLabel.textContent = `${name} hue`;
+    el.hueBar.value = Math.round(hslFor(active).h);
+    el.picker.value = fieldHex(active).toLowerCase();
+    el.picker.setAttribute('aria-label', `${name} colour picker`);
+    el.matchBtn.hidden = active === 'primary' || !isCustom(active);
 
     const bg = hexToRgb(fieldHex('background'));
     const text = hexToRgb(fieldHex('text'));
@@ -415,15 +413,14 @@
       const fix = ensureContrast(text, [bg], 4.5);
       const fixHex = rgbToHex(fix.r, fix.g, fix.b);
       el.textWarning.innerHTML = `
-        <span>Your text is hard to read on this background: ${ratio.toFixed(1)}:1, and 4.5:1 is the minimum.</span>
-        <button type="button" class="btn-studio btn-studio-outline" data-fix="${fixHex}">
+        <span>Your text is hard to read on this background.</span>
+        <button type="button" class="btn-studio" data-fix="${fixHex}">
           <span class="saved-dot" style="background:${fixHex}"></span>Use ${fixHex} for text
         </button>`;
     }
 
     const { hex } = state;
     document.documentElement.style.setProperty('--studio-accent', hex);
-    document.documentElement.style.setProperty('--studio-accent-ink', bestInk(hexToRgb(hex)).hex);
   }
 
   function renderSwatches(container, swatches, name, emptyText) {
@@ -433,15 +430,12 @@
     }
     container.innerHTML = swatches
       .map((sw) => {
-        const level = sw.ink.ratio >= 7 ? 'AAA' : 'AA';
+        const exact = sw.isBase ? '<span class="swatch-exact"></span><span class="sr-only">your exact colour</span>' : '';
         return `
         <button type="button" class="swatch" data-copy="${sw.hex}" style="background:${sw.hex};color:${sw.ink.hex}"
-          title="Copy ${sw.hex}. Text ${sw.ink.hex}, contrast ${sw.ink.ratio.toFixed(1)}:1">
-          <span class="swatch-step">${name}${sw.step}</span>
-          ${sw.isBase ? '<span class="swatch-base">Exact</span>' : ''}
+          title="Copy ${sw.hex}. ${sw.ink.label} text reads best, ${sw.ink.ratio.toFixed(1)}:1">
+          <span>${name}${sw.step}${exact}</span>
           <span class="swatch-hex">${sw.hex}</span>
-          <span>${sw.ink.label} text</span>
-          <span>${level} ${sw.ink.ratio.toFixed(1)}</span>
         </button>`;
       })
       .join('');
@@ -512,12 +506,11 @@
     if (!fieldHex(state.explore)) state.explore = 'primary';
     const hex = fieldHex(state.explore);
     const sets = explore(hex);
-    el.scaleDesc.textContent = `Every version of ${hex}, with the text colour that reads best on it. Click to copy.`;
     el.exploreTabs.innerHTML = Object.keys(ROLE_NAMES)
       .filter(fieldHex)
       .map((field) => {
         const active = field === state.explore;
-        return `<button type="button" class="export-tab${active ? ' active' : ''}" data-explore="${field}" aria-pressed="${active}"><span class="explore-dot" style="background:${fieldHex(field)}"></span>${ROLE_NAMES[field]}</button>`;
+        return `<button type="button" class="tab${active ? ' active' : ''}" data-explore="${field}" aria-pressed="${active}"><span class="explore-dot" style="background:${fieldHex(field)}"></span>${ROLE_NAMES[field]}</button>`;
       })
       .join('');
     renderSwatches(el.huesGrid, sets.hues, '', 'Grays have no hue to turn.');
@@ -543,7 +536,6 @@
   function applyLivePreview() {
     const p = state.palette;
     const theme = p.themes[state.appTheme];
-    const isDark = state.appTheme === 'dark';
     const step = (n) => p.scale.find((s) => s.step === n).hex;
 
     const vars = {
@@ -604,9 +596,6 @@
       })
       .join('');
 
-    el.previewThemeIcon.innerHTML = isDark ? MOON_ICON : SUN_ICON;
-    el.previewThemeLabel.textContent = isDark ? 'Dark' : 'Light';
-    el.previewThemeToggle.setAttribute('aria-pressed', String(isDark));
   }
 
   /* ---------- Preview pages and content ---------- */
@@ -621,7 +610,7 @@
       el.previewStage.append(page);
     });
     el.templateTabs.innerHTML = Object.entries(TEMPLATES)
-      .map(([key, t]) => `<button type="button" class="export-tab" data-tab="${key}">${t.label}</button>`)
+      .map(([key, t]) => `<button type="button" class="tab" data-tab="${key}">${t.label}</button>`)
       .join('');
     el.contentFont.replaceChildren(...[...el.fontPicker.options].map((o) => new Option(o.text, o.value)));
   }
@@ -731,27 +720,22 @@
     const bgRgb = hexToRgb(bg.hex);
     const wcag = evaluateWcag(getContrastRatio(bgRgb, hexToRgb(fg.hex)));
 
-    const badge = (pass) =>
-      `<span class="wcag-pill ${pass ? 'wcag-pass' : 'wcag-fail'}">${pass ? 'Pass' : 'Fail'}</span>`;
-    el.typoContrastScoreboard.innerHTML = `
-      <div class="score-ratio-box">
-        <span class="field-label" style="margin:0">Contrast ratio</span>
-        <span class="score-ratio-num">${wcag.ratioText}</span>
-      </div>
-      <div class="score-item"><span>AA normal</span>${badge(wcag.aaNormal)}</div>
-      <div class="score-item"><span>AA large</span>${badge(wcag.aaLarge)}</div>
-      <div class="score-item"><span>AAA normal</span>${badge(wcag.aaaNormal)}</div>
-      <div class="score-item"><span>AAA large</span>${badge(wcag.aaaLarge)}</div>
-    `;
+    const verdict = wcag.aaaNormal
+      ? 'Easy to read. Passes AAA.'
+      : wcag.aaNormal
+        ? 'Easy to read. Passes AA.'
+        : wcag.aaLarge
+          ? 'Only for large text.'
+          : 'Too hard to read.';
+    el.contrastResult.innerHTML = `<span class="contrast-ratio">${wcag.ratioText}</span><span>${verdict}</span>`;
 
     el.contrastFix.hidden = wcag.aaNormal;
     if (!wcag.aaNormal) {
       const fix = ensureContrast(hexToRgb(fg.hex), [bgRgb], 4.5);
       const fixHex = rgbToHex(fix.r, fix.g, fix.b);
       el.contrastFix.innerHTML = `
-        <span>Nearest text colour that passes AA: <strong>${fixHex}</strong></span>
-        <button type="button" class="btn-studio btn-studio-outline" data-fix="${fixHex}">
-          <span class="saved-dot" style="background:${fixHex}"></span>Use it
+                <button type="button" class="btn-studio" data-fix="${fixHex}">
+          <span class="saved-dot" style="background:${fixHex}"></span>Use ${fixHex} instead
         </button>`;
     }
 
@@ -764,9 +748,6 @@
       fontStyle: italic ? 'italic' : 'normal',
     });
 
-    const fontLabel = el.fontPicker.options[el.fontPicker.selectedIndex].text.split(' (')[0];
-    el.specimenFontMeta.textContent = `${fontLabel} · ${weight}${italic ? ' Italic' : ''} · ${baseSize}px`;
-    el.specimenColorMeta.textContent = `${fg.hex} on ${bg.hex}`;
     el.specimenHeading.style.fontSize = `${Math.round(baseSize * Math.pow(scaleRatio, 2))}px`;
     el.specimenBody.style.fontSize = `${baseSize}px`;
 
@@ -784,8 +765,8 @@
         const px = Math.round(baseSize * Math.pow(scaleRatio, st.pow));
         return `
           <div class="type-scale-row">
-            <span class="type-scale-tag">${st.tag} · ${px}px</span>
-            <span class="type-scale-sample" style="font-size:${px}px">The quick brown fox jumps over the lazy dog</span>
+            <span class="type-scale-tag">${px}px</span>
+            <span class="type-scale-sample" style="font-size:${px}px">The quick brown fox</span>
           </div>
         `;
       })
@@ -802,9 +783,6 @@
 
   function renderExport() {
     const p = state.palette;
-    const code = p.themes[state.appTheme];
-    document.documentElement.style.setProperty('--studio-code-bg', code['surface-muted']);
-    document.documentElement.style.setProperty('--studio-code-fg', code.text);
     el.exportTabs.querySelectorAll('button').forEach((b) => {
       const active = b.dataset.format === state.exportFormat;
       b.classList.toggle('active', active);
@@ -952,7 +930,6 @@
     });
 
     document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.mode)));
-    el.previewThemeToggle.addEventListener('click', () => setTheme(state.appTheme === 'light' ? 'dark' : 'light'));
 
     // Preview pages: tabs and the shop bag respond, so interactive states can be seen.
     let bag = 0;
@@ -1048,7 +1025,6 @@
     el.italicToggle.addEventListener('click', () => {
       state.typo.italic = !state.typo.italic;
       el.italicToggle.setAttribute('aria-pressed', String(state.typo.italic));
-      el.italicToggle.innerHTML = `<em>Italic</em>: ${state.typo.italic ? 'On' : 'Off'}`;
       renderTypography();
     });
 
@@ -1068,7 +1044,7 @@
 
     // Export
     el.exportTabs.innerHTML = Object.entries(FORMATS)
-      .map(([key, f]) => `<button type="button" class="export-tab" data-format="${key}">${f.label}</button>`)
+      .map(([key, f]) => `<button type="button" class="tab" data-format="${key}">${f.label}</button>`)
       .join('');
     el.exportTabs.addEventListener('click', (e) => {
       const tab = e.target.closest('[data-format]');
