@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HueForge — One brand colour to an accessible theme</title>
-  <meta name="description" content="Turn one brand colour into an accessible light and dark theme, ready to paste into your code." />
+  <title>HueForge: colours that go with yours</title>
+  <meta name="description" content="Pick a main colour, try monochromatic, dual tone, contrast, triad and other combinations, and see them on real pages." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -20,13 +20,14 @@
         <span class="brand-dot" id="headerBrandDot" aria-hidden="true"></span>
         <div>
           <h1 class="brand-title">HueForge</h1>
-          <p class="brand-sub">One brand colour to an accessible theme</p>
+          <p class="brand-sub">Find the colours that go with yours</p>
         </div>
       </div>
 
       <nav class="header-nav" aria-label="Sections">
-        <a href="#paletteSection" class="nav-pill">Palette</a>
+        <a href="#comboSection" class="nav-pill">Combinations</a>
         <a href="#previewSection" class="nav-pill">Preview</a>
+        <a href="#paletteSection" class="nav-pill">Shades</a>
         <a href="#typographySection" class="nav-pill">Contrast</a>
         <a href="#exportSection" class="nav-pill">Export</a>
       </nav>
@@ -51,7 +52,7 @@
         <div class="base-swatch-group">
           <button type="button" class="base-swatch" id="baseSwatchPreview" title="Copy base hex" aria-label="Copy base hex"></button>
           <div class="base-inputs">
-            <label class="field-label" for="hexInput">Brand colour</label>
+            <label class="field-label" for="hexInput">Main colour</label>
             <div class="hex-input-wrap">
               <input type="text" id="hexInput" class="studio-input mono-input" value="#2563EB" maxlength="7" spellcheck="false" autocomplete="off" />
               <input type="color" id="nativeColorPicker" class="native-color-input" value="#2563eb" aria-label="Open colour picker" />
@@ -113,34 +114,25 @@
     </aside>
 
     <div class="workspace">
-    <!-- Main scale -->
-    <section id="paletteSection" class="palette-section" aria-label="Colour scale">
+    <!-- Colour combinations -->
+    <section id="comboSection" class="combo-section" aria-labelledby="comboTitle">
       <div class="section-header">
         <div>
-          <h2 class="section-title">Colour scale</h2>
-          <p class="section-desc" id="scaleDesc"></p>
+          <h2 class="section-title" id="comboTitle">Colours that go with yours</h2>
+          <p class="section-desc">Choose a combination. The pages below change with it.</p>
         </div>
       </div>
-      <div class="swatch-grid" id="scaleGrid"></div>
+      <div class="combo-grid" id="comboGrid" role="group" aria-label="Combinations"></div>
 
-      <details class="mixes">
-        <summary>Tints, shades and tones</summary>
-        <div class="scale-block">
-          <h3 class="scale-title">Tints</h3>
-          <p class="scale-sub">Mixed with white</p>
-          <div class="swatch-grid" id="tintsGrid"></div>
+      <div class="combo-detail">
+        <div class="wheel" id="wheel" role="img"></div>
+        <div class="combo-info">
+          <h3 class="combo-name" id="comboName" aria-live="polite"></h3>
+          <p class="combo-desc" id="comboDesc"></p>
+          <div class="combo-colors" id="comboColors"></div>
+          <button type="button" class="btn-studio btn-studio-outline" id="comboSwap">Swap the supporting colours</button>
         </div>
-        <div class="scale-block">
-          <h3 class="scale-title">Shades</h3>
-          <p class="scale-sub">Mixed with black</p>
-          <div class="swatch-grid" id="shadesGrid"></div>
-        </div>
-        <div class="scale-block">
-          <h3 class="scale-title">Tones</h3>
-          <p class="scale-sub">Mixed with gray</p>
-          <div class="swatch-grid" id="tonesGrid"></div>
-        </div>
-      </details>
+      </div>
     </section>
 
     <!-- Live UI Preview -->
@@ -148,9 +140,11 @@
       <div class="section-header">
         <div>
           <h2 class="section-title">Live preview</h2>
-          <p class="section-desc">See your theme on real pages, with your own name, logo and words.</p>
+          <p class="section-desc">See how the colours work together on real pages. Add your own name, logo and words.</p>
         </div>
         <div class="preview-theme-toggle">
+          <label class="preview-combo"><span class="field-label">Combination</span>
+            <select id="comboSelect" class="studio-input"></select></label>
           <button type="button" class="btn-studio btn-studio-outline" id="contentToggle" aria-expanded="false" aria-controls="contentEditor">Use your own content</button>
           <button type="button" class="btn-studio btn-studio-outline" id="previewThemeToggle" aria-pressed="true">
             <span class="theme-icon" id="previewThemeIcon" aria-hidden="true">
@@ -193,7 +187,7 @@
           <label class="check" id="logoOnlyWrap" hidden><input type="checkbox" id="logoOnly" /> Hide the name beside the logo</label>
           <button type="button" class="btn-studio btn-studio-ghost content-reset" id="contentReset">Reset content</button>
         </div>
-        <p class="content-note content-wide">Everything stays in this browser. Links you share include your colour and its name, not this content.</p>
+        <p class="content-note content-wide">Everything stays in this browser. Links you share include your colours and their name, not this content.</p>
       </div>
 
       <div class="preview-stage" id="previewStage" data-preview-theme="dark">
@@ -251,13 +245,16 @@
               <span class="pv-element-num">01</span>
               <div>
                 <h4 class="pv-card-title">Buttons &amp; Interactive States</h4>
-                <p class="pv-card-desc">Primary, tonal, outline, ghost, link, disabled, and sizes.</p>
+                <p class="pv-card-desc">Every colour in your combination, plus quieter styles and sizes.</p>
               </div>
             </div>
             <div class="pv-element-group">
               <span class="pv-group-label">Variants</span>
               <div class="pv-btn-row">
                 <button type="button" class="pv-btn pv-btn-primary">Primary</button>
+                <button type="button" class="pv-btn pv-btn-secondary">Secondary</button>
+                <button type="button" class="pv-btn pv-btn-accent">Accent</button>
+                <button type="button" class="pv-btn pv-btn-extra">Extra</button>
                 <button type="button" class="pv-btn pv-btn-tonal">Tonal</button>
                 <button type="button" class="pv-btn pv-btn-outline">Outline</button>
                 <button type="button" class="pv-btn pv-btn-ghost">Ghost</button>
@@ -469,6 +466,42 @@
           </div>
         </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Hues, tints, shades and tones -->
+    <section id="paletteSection" class="palette-section" aria-labelledby="paletteTitle">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title" id="paletteTitle">Hues, tints, shades and tones</h2>
+          <p class="section-desc" id="scaleDesc"></p>
+        </div>
+        <div class="export-tabs" id="exploreTabs" role="group" aria-label="Colour to explore"></div>
+      </div>
+      <div class="scale-block">
+        <h3 class="scale-title">Hues</h3>
+        <p class="scale-sub">The same strength and lightness, turned around the colour wheel</p>
+        <div class="swatch-grid" id="huesGrid"></div>
+      </div>
+      <div class="scale-block">
+        <h3 class="scale-title">Tints</h3>
+        <p class="scale-sub">Mixed with white</p>
+        <div class="swatch-grid" id="tintsGrid"></div>
+      </div>
+      <div class="scale-block">
+        <h3 class="scale-title">Shades</h3>
+        <p class="scale-sub">Mixed with black</p>
+        <div class="swatch-grid" id="shadesGrid"></div>
+      </div>
+      <div class="scale-block">
+        <h3 class="scale-title">Tones</h3>
+        <p class="scale-sub">Mixed with gray</p>
+        <div class="swatch-grid" id="tonesGrid"></div>
+      </div>
+      <div class="scale-block">
+        <h3 class="scale-title">Full scale</h3>
+        <p class="scale-sub">Light to dark in even steps, for backgrounds, borders and text</p>
+        <div class="swatch-grid" id="scaleGrid"></div>
       </div>
     </section>
 

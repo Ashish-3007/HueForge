@@ -1,15 +1,16 @@
 # HueForge
 
-Turn one brand colour into an accessible light and dark theme, ready to paste into your code. No dependencies and no build step.
+Pick a main colour, find the colours that go with it, and see them together on real pages. No dependencies and no build step.
 
 ## Features
 
-- **One 50–900 scale**: steps are evenly spaced in OKLCH. Your exact hex is kept, at the step that matches its lightness.
-- **Light and dark theme roles**: background, surface, text, border, primary, success, warning, error and more. Text pairs are adjusted to meet WCAG AA (4.5:1).
-- **Live preview**: see the theme on a landing page, dashboard, online shop, mobile app or component set, in light and dark.
+- **Eight combinations**: monochromatic, dual tone, contrast (complementary), analogous, split contrast, triad, square and rectangle (tetradic), shown on a colour wheel.
+- **Live preview**: see the combination on a landing page, dashboard, online shop, mobile app or component set, in light and dark.
+- **Hues, tints, shades and tones**: for every colour in the combination, plus a 50–900 scale with even steps in OKLCH. Your exact hex is always kept.
+- **Light and dark theme roles**: background, surface, text, border, primary, secondary, accent, extra, success, warning, error and more. Text pairs are adjusted to meet WCAG AA (4.5:1).
 - **Your own content**: add your logo, name, headline, text and font to the preview. It stays in your browser.
 - **Contrast checker**: test any text and background pair. If it fails, you get the nearest colour that passes.
-- **Undo, saved palettes and links**: your work is stored in the browser, and a link reopens the same palette.
+- **Undo, saved palettes and links**: your work is stored in the browser, and a link reopens the same colours.
 - **Export**: CSS variables, Tailwind v4, Tailwind v3, design tokens (DTCG) or JSON. Tints, shades and tones are optional.
 
 ## Usage
