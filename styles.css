@@ -982,6 +982,25 @@ textarea.studio-input {
   font-size: 0.75rem;
 }
 
+.studio-footer {
+  padding: clamp(64px, 8vw, 120px) var(--page-gutter);
+  background: var(--studio-surface);
+}
+
+.studio-footer .brand {
+  align-self: start;
+}
+
+.studio-footer .section-title {
+  max-width: 18ch;
+}
+
+.footer-about {
+  margin: 24px 0 28px;
+  max-width: 56ch;
+  color: var(--studio-muted);
+}
+
 .toast {
   position: fixed;
   bottom: 32px;
