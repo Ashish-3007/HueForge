@@ -3,26 +3,29 @@
 
   const {
     hslToRgb,
-    rgbToHsl,
+    rgbToHslExact,
     rgbToHex,
     hexToRgb,
     getContrastRatio,
     evaluateWcag,
+    bestInk,
+    ensureContrast,
+    checkTheme,
     generatePalette,
   } = window.ColorMath;
 
-  const { toCssVariables, toTailwindConfig, toJson } = window.ExportUtils;
+  const { FORMATS, sanitizeTokenName } = window.ExportUtils;
 
   const SUN_ICON =
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
   const MOON_ICON =
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
+  const STORE_KEY = 'hueforge.v1';
+
   const state = {
-    h: 221,
-    s: 83,
-    l: 53,
-    stepCount: 10,
+    hex: '#2563EB', // the exact brand colour, and the only source for the palette
+    hsl: { h: 0, s: 0, l: 0 }, // slider positions, unrounded
     appTheme: 'dark', // 'light' | 'dark'
     previewTheme: 'dark', // 'light' | 'dark'
     typo: {
@@ -31,70 +34,35 @@
       italic: false,
       baseSize: 16,
       ratio: 1.2,
-      bgKey: 'shade-8',
-      fgKey: 'tint-1',
+      bgKey: '900',
+      fgKey: '100',
+      customHex: null, // text colour accepted from a contrast suggestion
+      touched: false, // once the user picks a pair, theme changes leave it alone
     },
-    exportFormat: 'css', // 'css' | 'tailwind' | 'json'
+    exportFormat: 'css',
+    includeMixes: false,
     tokenName: 'brand',
+    saved: [],
     palette: null,
   };
 
-  // DOM Elements
-  const el = {
-    headerBrandDot: document.getElementById('headerBrandDot'),
-    baseSwatchPreview: document.getElementById('baseSwatchPreview'),
-    baseSwatchHexLabel: document.getElementById('baseSwatchHexLabel'),
-    hexInput: document.getElementById('hexInput'),
-    nativeColorPicker: document.getElementById('nativeColorPicker'),
-    hueRange: document.getElementById('hueRange'),
-    hueNumber: document.getElementById('hueNumber'),
-    satRange: document.getElementById('satRange'),
-    satValue: document.getElementById('satValue'),
-    lightRange: document.getElementById('lightRange'),
-    lightValue: document.getElementById('lightValue'),
-    appThemeToggle: document.getElementById('appThemeToggle'),
-    appThemeIcon: document.getElementById('appThemeIcon'),
-    appThemeLabel: document.getElementById('appThemeLabel'),
-    randomizeBtn: document.getElementById('randomizeBtn'),
+  const history = { items: [], index: -1 };
 
-    tintsGrid: document.getElementById('tintsGrid'),
-    shadesGrid: document.getElementById('shadesGrid'),
-    tonesGrid: document.getElementById('tonesGrid'),
-    tintsCountBadge: document.getElementById('tintsCountBadge'),
-    shadesCountBadge: document.getElementById('shadesCountBadge'),
-    tonesCountBadge: document.getElementById('tonesCountBadge'),
-
-    previewStage: document.getElementById('previewStage'),
-    previewThemeToggle: document.getElementById('previewThemeToggle'),
-    previewThemeIcon: document.getElementById('previewThemeIcon'),
-    previewThemeLabel: document.getElementById('previewThemeLabel'),
-    pvPassRate: document.getElementById('pvPassRate'),
-    pvSwatchCount: document.getElementById('pvSwatchCount'),
-
-    fontPicker: document.getElementById('fontPicker'),
-    fontWeight: document.getElementById('fontWeight'),
-    italicToggle: document.getElementById('italicToggle'),
-    baseSizeRange: document.getElementById('baseSizeRange'),
-    baseSizeValue: document.getElementById('baseSizeValue'),
-    scaleRatioPicker: document.getElementById('scaleRatioPicker'),
-    typoBgSelect: document.getElementById('typoBgSelect'),
-    typoFgSelect: document.getElementById('typoFgSelect'),
-    swapTypoColors: document.getElementById('swapTypoColors'),
-    typoContrastScoreboard: document.getElementById('typoContrastScoreboard'),
-    typoSpecimenBox: document.getElementById('typoSpecimenBox'),
-    specimenFontMeta: document.getElementById('specimenFontMeta'),
-    specimenColorMeta: document.getElementById('specimenColorMeta'),
-    specimenSample: document.getElementById('specimenSample'),
-    specimenHeading: document.getElementById('specimenHeading'),
-    specimenBody: document.getElementById('specimenBody'),
-    typeScaleList: document.getElementById('typeScaleList'),
-
-    tokenNameInput: document.getElementById('tokenNameInput'),
-    exportCodeOutput: document.getElementById('exportCodeOutput'),
-    copyExportBtn: document.getElementById('copyExportBtn'),
-    downloadExportBtn: document.getElementById('downloadExportBtn'),
-    toast: document.getElementById('toast'),
-  };
+  const el = Object.fromEntries(
+    [
+      'headerBrandDot', 'baseSwatchPreview', 'hexInput', 'nativeColorPicker', 'hueRange', 'hueNumber',
+      'satRange', 'satValue', 'lightRange', 'lightValue', 'appThemeToggle', 'appThemeIcon', 'appThemeLabel',
+      'randomizeBtn', 'undoBtn', 'redoBtn', 'saveBtn', 'shareBtn', 'savedWrap', 'savedList',
+      'scaleDesc', 'scaleGrid', 'tintsGrid', 'shadesGrid', 'tonesGrid', 'rolesLight', 'rolesDark',
+      'previewStage', 'previewThemeToggle', 'previewThemeIcon', 'previewThemeLabel',
+      'pvPassRate', 'pvRoleCount', 'pvTableBody',
+      'fontPicker', 'fontWeight', 'italicToggle', 'baseSizeRange', 'baseSizeValue', 'scaleRatioPicker',
+      'typoBgSelect', 'typoFgSelect', 'swapTypoColors', 'typoContrastScoreboard', 'contrastFix',
+      'typoSpecimenBox', 'specimenFontMeta', 'specimenColorMeta', 'specimenHeading', 'specimenBody', 'typeScaleList',
+      'tokenNameInput', 'exportTabs', 'includeMixes', 'exportHint', 'exportCodeOutput', 'copyExportBtn',
+      'downloadExportBtn', 'toast',
+    ].map((id) => [id, document.getElementById(id)])
+  );
 
   let toastTimer = null;
 
@@ -102,257 +70,332 @@
     el.toast.textContent = message;
     el.toast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      el.toast.classList.remove('show');
-    }, 1800);
+    toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2200);
   }
 
   async function copyText(text, label) {
+    let ok = true;
     try {
       await navigator.clipboard.writeText(text);
-      showToast(label || `Copied ${text}`);
     } catch {
       const ta = document.createElement('textarea');
       ta.value = text;
       document.body.appendChild(ta);
       ta.select();
-      document.execCommand('copy');
+      ok = document.execCommand('copy');
       document.body.removeChild(ta);
-      showToast(label || `Copied ${text}`);
+    }
+    showToast(ok ? label || `Copied ${text}` : "Couldn't copy. Your browser blocked the clipboard.");
+  }
+
+  /* ---------- Colour state, history and storage ---------- */
+
+  /** Accepts 3 or 6 digit hex, with or without #. Returns #RRGGBB or null. */
+  function normalizeHex(value) {
+    const rgb = hexToRgb(value);
+    return rgb ? rgbToHex(rgb.r, rgb.g, rgb.b) : null;
+  }
+
+  function setHex(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const hsl = rgbToHslExact(r, g, b);
+    // Grays have no hue of their own, so leave the hue slider where it was.
+    if (hsl.s === 0) hsl.h = state.hsl.h;
+    state.hex = hex;
+    state.hsl = hsl;
+    updateAll();
+  }
+
+  function setChannel(channel, value) {
+    state.hsl[channel] = value;
+    const rgb = hslToRgb(state.hsl.h, state.hsl.s, state.hsl.l);
+    state.hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+    updateAll();
+  }
+
+  function persist() {
+    try {
+      const { hex, tokenName, appTheme, saved } = state;
+      localStorage.setItem(STORE_KEY, JSON.stringify({ hex, tokenName, appTheme, saved }));
+      return true;
+    } catch {
+      return false; // storage is off or full; everything else still works
     }
   }
+
+  /** Records a finished change as one undo step. Dragging a slider counts once. */
+  function commit() {
+    if (history.items[history.index]?.hex !== state.hex) {
+      history.items = history.items.slice(0, history.index + 1).slice(-99);
+      history.items.push({ hex: state.hex, hsl: { ...state.hsl } });
+      history.index = history.items.length - 1;
+    }
+    renderHistoryButtons();
+    persist();
+  }
+
+  function travel(step) {
+    const item = history.items[history.index + step];
+    if (!item) return;
+    history.index += step;
+    state.hex = item.hex;
+    state.hsl = { ...item.hsl };
+    updateAll();
+    renderHistoryButtons();
+    persist();
+  }
+
+  function renderHistoryButtons() {
+    el.undoBtn.disabled = history.index <= 0;
+    el.redoBtn.disabled = history.index >= history.items.length - 1;
+  }
+
+  /** Stored data and links can be edited by hand, so everything is validated. */
+  function restore() {
+    try {
+      const data = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+      state.hex = normalizeHex(data.hex) || state.hex;
+      if (typeof data.tokenName === 'string') state.tokenName = data.tokenName.slice(0, 24);
+      if (data.appTheme === 'light' || data.appTheme === 'dark') state.appTheme = data.appTheme;
+      if (Array.isArray(data.saved)) {
+        state.saved = data.saved
+          .filter((p) => p && normalizeHex(p.hex) && typeof p.name === 'string')
+          .map((p) => ({ hex: normalizeHex(p.hex), name: p.name.slice(0, 24) }));
+      }
+    } catch {
+      // Nothing usable stored: keep the defaults.
+    }
+
+    const params = new URLSearchParams(location.search);
+    const shared = normalizeHex(params.get('c') || '');
+    if (shared) {
+      state.hex = shared;
+      if (params.get('name')) state.tokenName = params.get('name').slice(0, 24);
+      try {
+        // Drop the query so later edits aren't undone by a refresh.
+        window.history.replaceState(null, '', location.pathname + location.hash);
+      } catch {
+        // Not allowed on some file:// pages.
+      }
+    }
+  }
+
+  function renderSaved() {
+    el.savedWrap.hidden = state.saved.length === 0;
+    el.savedList.replaceChildren(
+      ...state.saved.map((p, i) => {
+        const li = document.createElement('li');
+        const apply = document.createElement('button');
+        apply.type = 'button';
+        apply.className = 'saved-apply';
+        const dot = document.createElement('span');
+        dot.className = 'saved-dot';
+        dot.style.background = p.hex;
+        const label = document.createElement('span');
+        label.textContent = `${p.name} ${p.hex}`;
+        apply.append(dot, label);
+        apply.addEventListener('click', () => {
+          state.tokenName = p.name;
+          el.tokenNameInput.value = p.name;
+          setHex(p.hex);
+          commit();
+        });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'saved-delete';
+        remove.textContent = '×';
+        remove.setAttribute('aria-label', `Delete ${p.name} ${p.hex}`);
+        remove.addEventListener('click', () => {
+          state.saved.splice(i, 1);
+          persist();
+          renderSaved();
+          (el.savedList.querySelector('button') || el.saveBtn).focus();
+        });
+        li.append(apply, remove);
+        return li;
+      })
+    );
+  }
+
+  /* ---------- Rendering ---------- */
 
   function syncControlInputs() {
-    const rgb = hslToRgb(state.h, state.s, state.l);
-    const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+    const { hex, hsl } = state;
+    const h = Math.round(hsl.h), s = Math.round(hsl.s), l = Math.round(hsl.l);
+    el.hueRange.value = h;
+    if (document.activeElement !== el.hueNumber) el.hueNumber.value = h;
+    el.satRange.value = s;
+    el.satValue.textContent = `${s}%`;
+    el.lightRange.value = l;
+    el.lightValue.textContent = `${l}%`;
+    el.satRange.style.background = `linear-gradient(to right, hsl(${h} 0% ${l}%), hsl(${h} 100% ${l}%))`;
+    el.lightRange.style.background = `linear-gradient(to right, #000, hsl(${h} ${s}% 50%), #fff)`;
 
-    el.hueRange.value = state.h;
-    el.hueNumber.value = state.h;
-    el.satRange.value = state.s;
-    el.satValue.textContent = `${state.s}%`;
-    el.lightRange.value = state.l;
-    el.lightValue.textContent = `${state.l}%`;
-
-    if (document.activeElement !== el.hexInput) {
-      el.hexInput.value = hex;
-    }
-    el.nativeColorPicker.value = hex;
+    if (document.activeElement !== el.hexInput) el.hexInput.value = hex;
+    el.nativeColorPicker.value = hex.toLowerCase();
     el.baseSwatchPreview.style.backgroundColor = hex;
-    el.baseSwatchHexLabel.textContent = hex;
     el.headerBrandDot.style.backgroundColor = hex;
     document.documentElement.style.setProperty('--studio-accent', hex);
+    document.documentElement.style.setProperty('--studio-accent-ink', bestInk(hexToRgb(hex)).hex);
   }
 
-  function createWcagRow(label, wcag) {
-    const aaClass = wcag.aaNormal ? 'wcag-pass' : 'wcag-fail';
-    const aaaClass = wcag.aaaNormal ? 'wcag-pass' : 'wcag-fail';
-    return `
-      <div class="wcag-row">
-        <span class="wcag-ref">${label} ${wcag.ratio.toFixed(1)}</span>
-        <span class="wcag-badges">
-          <span class="wcag-pill ${aaClass}">AA ${wcag.aaNormal ? '✓' : '✗'}</span>
-          <span class="wcag-pill ${aaaClass}">AAA ${wcag.aaaNormal ? '✓' : '✗'}</span>
-        </span>
-      </div>
-    `;
-  }
-
-  function renderScaleGrid(container, swatches) {
-    container.innerHTML = '';
-    swatches.forEach((sw) => {
-      const card = document.createElement('div');
-      card.className = 'swatch-card';
-
-      const wcagHtml =
-        createWcagRow('W', sw.contrastWhite) + createWcagRow('D', sw.contrastBlack);
-
-      card.innerHTML = `
-        <div class="swatch-color-box" style="background:${sw.hex}; color:${sw.bestInk}" title="Click to copy ${sw.hex}">
-          <span class="swatch-step">${sw.step}</span>
-          <button type="button" class="swatch-copy-icon" aria-label="Copy ${sw.hex}">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-          </button>
-        </div>
-        <div class="swatch-meta">
-          <div class="swatch-hex-row">
-            <span class="swatch-hex" title="Copy hex">${sw.hex}</span>
-            <button type="button" class="swatch-copy-btn-mini" aria-label="Copy ${sw.hex}" title="Copy ${sw.hex}">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            </button>
-          </div>
-          <div class="wcag-list">${wcagHtml}</div>
-        </div>
-      `;
-
-      const handleCopy = () => copyText(sw.hex, `Copied ${sw.hex}`);
-      card.querySelector('.swatch-color-box').addEventListener('click', handleCopy);
-      card.querySelector('.swatch-hex').addEventListener('click', handleCopy);
-      card.querySelector('.swatch-copy-btn-mini').addEventListener('click', handleCopy);
-
-      container.appendChild(card);
-    });
+  function renderSwatches(container, swatches, name, emptyText) {
+    if (!swatches.length) {
+      container.innerHTML = `<p class="scale-empty">${emptyText}</p>`;
+      return;
+    }
+    container.innerHTML = swatches
+      .map((sw) => {
+        const level = sw.ink.ratio >= 7 ? 'AAA' : 'AA';
+        return `
+        <button type="button" class="swatch" data-copy="${sw.hex}" style="background:${sw.hex};color:${sw.ink.hex}"
+          title="Copy ${sw.hex}. Text ${sw.ink.hex}, contrast ${sw.ink.ratio.toFixed(1)}:1">
+          <span class="swatch-step">${name}${sw.step}</span>
+          ${sw.isBase ? '<span class="swatch-base">Your colour</span>' : ''}
+          <span class="swatch-hex">${sw.hex}</span>
+          <span>${sw.ink.label} text</span>
+          <span>${level} ${sw.ink.ratio.toFixed(1)}</span>
+        </button>`;
+      })
+      .join('');
   }
 
   function renderPalettes() {
     const p = state.palette;
-    renderScaleGrid(el.tintsGrid, p.tints);
-    renderScaleGrid(el.shadesGrid, p.shades);
-    renderScaleGrid(el.tonesGrid, p.tones);
+    el.scaleDesc.textContent = `Your exact colour sits at ${p.base.step}. Each step shows the text colour that reads best on it. Click to copy.`;
+    renderSwatches(el.scaleGrid, p.scale, '');
+    renderSwatches(el.tintsGrid, p.tints, '', 'White has no tints.');
+    renderSwatches(el.shadesGrid, p.shades, '', 'Black has no shades.');
+    renderSwatches(el.tonesGrid, p.tones, '', 'Grays have no tones.');
 
-    const badgeText = `${p.steps.length} steps`;
-    el.tintsCountBadge.textContent = badgeText;
-    el.shadesCountBadge.textContent = badgeText;
-    el.tonesCountBadge.textContent = badgeText;
-
-    // Update metrics in preview
-    const allSwatches = [...p.tints, ...p.shades, ...p.tones];
-    const passing = allSwatches.filter(
-      (s) => s.contrastWhite.aaNormal || s.contrastBlack.aaNormal
-    ).length;
-    el.pvSwatchCount.textContent = String(allSwatches.length);
-    el.pvPassRate.textContent = `${Math.round((passing / allSwatches.length) * 100)}%`;
+    const roles = (theme) =>
+      Object.entries(theme)
+        .map(
+          ([role, hex]) => `
+        <button type="button" class="role" data-copy="${hex}" title="Copy ${hex}">
+          <span class="role-chip" style="background:${hex}"></span>
+          <span>${role}<span class="role-hex">${hex}</span></span>
+        </button>`
+        )
+        .join('');
+    el.rolesLight.innerHTML = roles(p.themes.light);
+    el.rolesDark.innerHTML = roles(p.themes.dark);
   }
 
   function applyLivePreview() {
     const p = state.palette;
-    const n = p.steps.length;
-    const stage = el.previewStage;
+    const theme = p.themes[state.previewTheme];
     const isDark = state.previewTheme === 'dark';
+    const step = (n) => p.scale.find((s) => s.step === n).hex;
 
-    const tintLight = p.tints[0].hex;
-    const tintSoft = p.tints[1].hex;
-    const tintMid = p.tints[Math.min(3, n - 1)].hex;
-    const shadeMid = p.shades[Math.min(2, n - 1)].hex;
-    const shadeDeep = p.shades[Math.max(n - 3, 2)].hex;
-    const shadeDarkest = p.shades[n - 1].hex;
-    const toneBorder = p.tones[Math.max(n - 3, 2)].hex;
-    const base = p.base.hex;
+    const vars = {
+      bg: theme.background,
+      surface: theme.surface,
+      text: theme.text,
+      muted: theme['text-muted'],
+      border: theme.border,
+      'border-strong': theme['border-strong'],
+      'input-bg': theme.surface,
+      primary: theme.primary,
+      'primary-hover': theme['primary-hover'],
+      'primary-ink': theme['on-primary'],
+      'primary-text': theme['primary-text'],
+      'tonal-bg': theme['primary-soft'],
+      'tonal-text': theme['on-primary-soft'],
+      'focus-ring': theme.ring,
+      error: theme.error,
+      'on-error': theme['on-error'],
+      base: p.base.hex,
+      'tint-100': step(100),
+      'tint-200': step(200),
+      'shade-700': step(700),
+      'shade-800': step(800),
+      'shade-900': step(900),
+    };
+    ['success', 'warning', 'error'].forEach((k) => {
+      vars[`${k}-soft`] = theme[`${k}-soft`];
+      vars[`on-${k}-soft`] = theme[`on-${k}-soft`];
+    });
+    Object.entries(vars).forEach(([k, v]) => el.previewStage.style.setProperty(`--pv-${k}`, v));
+    el.previewStage.style.colorScheme = state.previewTheme;
+    el.previewStage.setAttribute('data-preview-theme', state.previewTheme);
 
-    // Accessible ink on primary button
-    const baseContrastW = getContrastRatio(p.base.rgb, { r: 255, g: 255, b: 255 });
-    const baseContrastB = getContrastRatio(p.base.rgb, { r: 15, g: 23, b: 42 });
-    const primaryInk = baseContrastW >= baseContrastB ? '#FFFFFF' : '#0F172A';
-
-    stage.setAttribute('data-preview-theme', state.previewTheme);
-    stage.style.setProperty('--pv-base', base);
-    stage.style.setProperty('--pv-tint-100', tintSoft);
-    stage.style.setProperty('--pv-tint-200', tintMid);
-    stage.style.setProperty('--pv-shade-700', shadeMid);
-    stage.style.setProperty('--pv-shade-800', shadeDeep);
-    stage.style.setProperty('--pv-shade-900', shadeDarkest);
-
-    if (isDark) {
-      stage.style.setProperty('--pv-bg', shadeDarkest);
-      stage.style.setProperty('--pv-surface', shadeDeep);
-      stage.style.setProperty('--pv-text', '#F8FAFC');
-      stage.style.setProperty('--pv-muted', tintMid);
-      stage.style.setProperty('--pv-border', shadeMid);
-      stage.style.setProperty('--pv-border-strong', toneBorder);
-      stage.style.setProperty('--pv-input-bg', shadeDarkest);
-      stage.style.setProperty('--pv-primary', tintMid);
-      stage.style.setProperty('--pv-primary-hover', tintSoft);
-      stage.style.setProperty('--pv-primary-ink', '#0F172A');
-      stage.style.setProperty('--pv-primary-text', tintSoft);
-      stage.style.setProperty('--pv-tonal-bg', shadeMid);
-      stage.style.setProperty('--pv-tonal-text', tintLight);
-      stage.style.setProperty('--pv-focus-ring', 'rgba(255,255,255,0.22)');
-    } else {
-      stage.style.setProperty('--pv-bg', tintLight);
-      stage.style.setProperty('--pv-surface', '#FFFFFF');
-      stage.style.setProperty('--pv-text', '#0F172A');
-      stage.style.setProperty('--pv-muted', '#475569');
-      stage.style.setProperty('--pv-border', tintSoft);
-      stage.style.setProperty('--pv-border-strong', tintMid);
-      stage.style.setProperty('--pv-input-bg', '#FFFFFF');
-      stage.style.setProperty('--pv-primary', base);
-      stage.style.setProperty('--pv-primary-hover', shadeMid);
-      stage.style.setProperty('--pv-primary-ink', primaryInk);
-      stage.style.setProperty('--pv-primary-text', shadeMid);
-      stage.style.setProperty('--pv-tonal-bg', tintSoft);
-      stage.style.setProperty('--pv-tonal-text', shadeDeep);
-      stage.style.setProperty('--pv-focus-ring', `${base}33`);
-    }
+    const checks = [...checkTheme(p.themes.light), ...checkTheme(p.themes.dark)];
+    el.pvPassRate.textContent = `${checks.filter((c) => c.pass).length}/${checks.length}`;
+    el.pvRoleCount.textContent = String(Object.keys(theme).length);
+    const current = checkTheme(theme);
+    el.pvTableBody.innerHTML = ['primary', 'primary-soft', 'surface']
+      .map((bg) => {
+        const { fg, ratio } = current.find((c) => c.bg === bg);
+        return `<tr><td><code>${bg}</code></td><td>${fg}</td><td><span class="pv-pill pv-pill-tonal">${ratio.toFixed(1)}:1</span></td></tr>`;
+      })
+      .join('');
 
     el.previewThemeIcon.innerHTML = isDark ? MOON_ICON : SUN_ICON;
-    el.previewThemeLabel.textContent = isDark ? 'Dark Mode' : 'Light Mode';
+    el.previewThemeLabel.textContent = isDark ? 'Dark' : 'Light';
     el.previewThemeToggle.setAttribute('aria-pressed', String(isDark));
   }
 
-  function getTypoSwatchOptions() {
-    const p = state.palette;
+  function getTypoOptions() {
     const options = [
-      { key: 'white', label: 'White (#FFFFFF)', hex: '#FFFFFF', rgb: { r: 255, g: 255, b: 255 } },
-      { key: 'black', label: 'Ink (#0F172A)', hex: '#0F172A', rgb: { r: 15, g: 23, b: 42 } },
+      { key: 'white', label: 'White #FFFFFF', hex: '#FFFFFF' },
+      { key: 'ink', label: 'Ink #0F172A', hex: '#0F172A' },
+      ...state.palette.scale.map((s) => ({ key: String(s.step), label: `${s.step} ${s.hex}`, hex: s.hex })),
     ];
-    p.tints.forEach((s, i) =>
-      options.push({ key: `tint-${i}`, label: `Tint ${s.step} (${s.hex})`, hex: s.hex, rgb: s.rgb })
-    );
-    p.shades.forEach((s, i) =>
-      options.push({ key: `shade-${i}`, label: `Shade ${s.step} (${s.hex})`, hex: s.hex, rgb: s.rgb })
-    );
-    p.tones.forEach((s, i) =>
-      options.push({ key: `tone-${i}`, label: `Tone ${s.step} (${s.hex})`, hex: s.hex, rgb: s.rgb })
-    );
+    const { customHex } = state.typo;
+    if (customHex) options.push({ key: 'custom', label: `Suggested ${customHex}`, hex: customHex });
     return options;
   }
 
-  function populateTypoColorSelects() {
-    const options = getTypoSwatchOptions();
-    const build = (selectEl, selectedKey) => {
-      const prev = selectEl.value || selectedKey;
-      selectEl.innerHTML = '';
-      options.forEach((opt) => {
-        const o = document.createElement('option');
-        o.value = opt.key;
-        o.textContent = opt.label;
-        selectEl.appendChild(o);
-      });
-      if (options.some((o) => o.key === prev)) {
-        selectEl.value = prev;
-      } else {
-        selectEl.value = selectedKey;
-      }
-    };
-    build(el.typoBgSelect, state.typo.bgKey);
-    build(el.typoFgSelect, state.typo.fgKey);
-    state.typo.bgKey = el.typoBgSelect.value;
-    state.typo.fgKey = el.typoFgSelect.value;
-  }
-
   function renderTypography() {
-    const options = getTypoSwatchOptions();
-    const bg = options.find((o) => o.key === state.typo.bgKey) || options[0];
-    const fg = options.find((o) => o.key === state.typo.fgKey) || options[1];
-
-    const ratio = getContrastRatio(bg.rgb, fg.rgb);
-    const wcag = evaluateWcag(ratio);
+    const options = getTypoOptions();
+    const { typo } = state;
+    const fill = (select, key) => {
+      select.replaceChildren(...options.map((o) => new Option(o.label, o.key, false, o.key === key)));
+    };
+    fill(el.typoBgSelect, typo.bgKey);
+    fill(el.typoFgSelect, typo.fgKey);
+    const bg = options.find((o) => o.key === typo.bgKey);
+    const fg = options.find((o) => o.key === typo.fgKey);
+    const bgRgb = hexToRgb(bg.hex);
+    const wcag = evaluateWcag(getContrastRatio(bgRgb, hexToRgb(fg.hex)));
 
     const badge = (pass) =>
-      `<span class="wcag-pill ${pass ? 'wcag-pass' : 'wcag-fail'}">${pass ? 'PASS' : 'FAIL'}</span>`;
-
+      `<span class="wcag-pill ${pass ? 'wcag-pass' : 'wcag-fail'}">${pass ? 'Pass' : 'Fail'}</span>`;
     el.typoContrastScoreboard.innerHTML = `
       <div class="score-ratio-box">
-        <span class="field-label" style="margin:0">Contrast Ratio</span>
+        <span class="field-label" style="margin:0">Contrast ratio</span>
         <span class="score-ratio-num">${wcag.ratioText}</span>
       </div>
-      <div class="score-item"><span>AA Normal (4.5:1)</span>${badge(wcag.aaNormal)}</div>
-      <div class="score-item"><span>AA Large (3.0:1)</span>${badge(wcag.aaLarge)}</div>
-      <div class="score-item"><span>AAA Normal (7.0:1)</span>${badge(wcag.aaaNormal)}</div>
-      <div class="score-item"><span>AAA Large (4.5:1)</span>${badge(wcag.aaaLarge)}</div>
+      <div class="score-item"><span>AA normal</span>${badge(wcag.aaNormal)}</div>
+      <div class="score-item"><span>AA large</span>${badge(wcag.aaLarge)}</div>
+      <div class="score-item"><span>AAA normal</span>${badge(wcag.aaaNormal)}</div>
+      <div class="score-item"><span>AAA large</span>${badge(wcag.aaaLarge)}</div>
     `;
 
-    // Apply styles to specimen box
-    const { font, weight, italic, baseSize, ratio: scaleRatio } = state.typo;
-    el.typoSpecimenBox.style.backgroundColor = bg.hex;
-    el.typoSpecimenBox.style.color = fg.hex;
-    el.typoSpecimenBox.style.fontFamily = font;
-    el.typoSpecimenBox.style.fontWeight = weight;
-    el.typoSpecimenBox.style.fontStyle = italic ? 'italic' : 'normal';
+    el.contrastFix.hidden = wcag.aaNormal;
+    if (!wcag.aaNormal) {
+      const fix = ensureContrast(hexToRgb(fg.hex), [bgRgb], 4.5);
+      const fixHex = rgbToHex(fix.r, fix.g, fix.b);
+      el.contrastFix.innerHTML = `
+        <span>Nearest text colour that passes AA: <strong>${fixHex}</strong></span>
+        <button type="button" class="btn-studio btn-studio-outline" data-fix="${fixHex}">
+          <span class="saved-dot" style="background:${fixHex}"></span>Use it
+        </button>`;
+    }
+
+    const { font, weight, italic, baseSize, ratio: scaleRatio } = typo;
+    Object.assign(el.typoSpecimenBox.style, {
+      backgroundColor: bg.hex,
+      color: fg.hex,
+      fontFamily: font,
+      fontWeight: weight,
+      fontStyle: italic ? 'italic' : 'normal',
+    });
 
     const fontLabel = el.fontPicker.options[el.fontPicker.selectedIndex].text.split(' (')[0];
     el.specimenFontMeta.textContent = `${fontLabel} · ${weight}${italic ? ' Italic' : ''} · ${baseSize}px`;
-    el.specimenColorMeta.textContent = `${fg.hex} on ${bg.hex} (${wcag.ratioText})`;
-
+    el.specimenColorMeta.textContent = `${fg.hex} on ${bg.hex}`;
     el.specimenHeading.style.fontSize = `${Math.round(baseSize * Math.pow(scaleRatio, 2))}px`;
     el.specimenBody.style.fontSize = `${baseSize}px`;
 
@@ -378,143 +421,149 @@
       .join('');
   }
 
+  const EXPORT_HINTS = {
+    css: 'Set data-theme="dark" on <html> for the dark theme.',
+    tailwind4: 'Replace your main CSS file, or merge it in.',
+    tailwind3: 'Also add the CSS export, which defines the role colours.',
+    tokens: 'DTCG format, for plugins such as Tokens Studio for Figma.',
+    json: 'Every value, with contrast ratios.',
+  };
+
   function renderExport() {
     const p = state.palette;
-    const n = p.steps.length;
-    const isDark = state.appTheme === 'dark';
-    const codeBg = isDark ? p.shades[n - 1].hex : p.tints[0].hex;
-    const codeFg = isDark ? p.tints[0].hex : p.shades[n - 1].hex;
-    document.documentElement.style.setProperty('--studio-code-bg', codeBg);
-    document.documentElement.style.setProperty('--studio-code-fg', codeFg);
-
-    const name = state.tokenName;
-    let code = '';
-    if (state.exportFormat === 'css') {
-      code = toCssVariables(p, name);
-    } else if (state.exportFormat === 'tailwind') {
-      code = toTailwindConfig(p, name);
-    } else {
-      code = toJson(p, name);
-    }
-    el.exportCodeOutput.textContent = code;
+    const code = p.themes[state.appTheme];
+    document.documentElement.style.setProperty('--studio-code-bg', code['surface-muted']);
+    document.documentElement.style.setProperty('--studio-code-fg', code.text);
+    el.exportTabs.querySelectorAll('button').forEach((b) => {
+      const active = b.dataset.format === state.exportFormat;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    el.exportHint.textContent = EXPORT_HINTS[state.exportFormat];
+    el.exportCodeOutput.textContent = FORMATS[state.exportFormat].render(p, state.tokenName, state.includeMixes);
   }
 
   function updateAll() {
     syncControlInputs();
-    state.palette = generatePalette(state.h, state.s, state.l, state.stepCount);
+    state.palette = generatePalette(state.hex);
     renderPalettes();
     applyLivePreview();
-    populateTypoColorSelects();
     renderTypography();
     renderExport();
   }
 
-  // Event Listeners
+  function applyAppTheme() {
+    const isDark = state.appTheme === 'dark';
+    document.documentElement.setAttribute('data-theme', state.appTheme);
+    document.documentElement.style.colorScheme = state.appTheme;
+    el.appThemeIcon.innerHTML = isDark ? MOON_ICON : SUN_ICON;
+    el.appThemeLabel.textContent = isDark ? 'Dark' : 'Light';
+    el.appThemeToggle.setAttribute('aria-pressed', String(isDark));
+    state.previewTheme = state.appTheme;
+    if (!state.typo.touched) {
+      state.typo.bgKey = isDark ? '900' : '50';
+      state.typo.fgKey = isDark ? '100' : '800';
+    }
+  }
+
+  /* ---------- Events ---------- */
+
   function bindEvents() {
-    el.hueRange.addEventListener('input', (e) => {
-      state.h = Number(e.target.value);
-      updateAll();
+    [
+      [el.hueRange, 'h'],
+      [el.satRange, 's'],
+      [el.lightRange, 'l'],
+    ].forEach(([input, channel]) => {
+      input.addEventListener('input', () => setChannel(channel, Number(input.value)));
+      input.addEventListener('change', commit);
     });
 
-    el.hueNumber.addEventListener('input', (e) => {
-      const v = Math.min(360, Math.max(0, Number(e.target.value) || 0));
-      state.h = v;
-      updateAll();
+    el.hueNumber.addEventListener('input', () => {
+      if (el.hueNumber.value === '') return;
+      setChannel('h', Math.min(360, Math.max(0, Number(el.hueNumber.value) || 0)));
+    });
+    el.hueNumber.addEventListener('change', commit);
+    el.hueNumber.addEventListener('blur', () => {
+      el.hueNumber.value = Math.round(state.hsl.h);
     });
 
-    el.satRange.addEventListener('input', (e) => {
-      state.s = Number(e.target.value);
-      updateAll();
+    // Update live once six digits are in; short forms wait for Enter or blur.
+    el.hexInput.addEventListener('input', () => {
+      const hex = normalizeHex(el.hexInput.value);
+      if (hex && el.hexInput.value.replace('#', '').trim().length === 6) setHex(hex);
     });
-
-    el.lightRange.addEventListener('input', (e) => {
-      state.l = Number(e.target.value);
-      updateAll();
-    });
-
-    el.hexInput.addEventListener('input', (e) => {
-      const cleaned = e.target.value.trim().replace(/^#/, '');
-      if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
-        const rgb = hexToRgb(cleaned);
-        if (rgb) {
-          const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
-          state.h = hsl.h;
-          state.s = hsl.s;
-          state.l = Math.min(95, Math.max(5, hsl.l));
-          updateAll();
-        }
-      }
-    });
-
     const commitHexInput = () => {
-      const rgb = hexToRgb(el.hexInput.value);
-      if (rgb) {
-        const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
-        state.h = hsl.h;
-        state.s = hsl.s;
-        state.l = Math.min(95, Math.max(5, hsl.l));
-        updateAll();
-        el.hexInput.value = rgbToHex(rgb.r, rgb.g, rgb.b);
-      } else if (state.palette) {
-        el.hexInput.value = state.palette.base.hex;
-      }
+      const hex = normalizeHex(el.hexInput.value);
+      if (hex && hex !== state.hex) setHex(hex);
+      if (!hex) showToast('Enter a hex colour such as #2563EB');
+      el.hexInput.value = state.hex;
+      commit();
     };
-
     el.hexInput.addEventListener('blur', commitHexInput);
     el.hexInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        commitHexInput();
-        el.hexInput.blur();
-      }
+      if (e.key === 'Enter') el.hexInput.blur();
     });
 
-    el.nativeColorPicker.addEventListener('input', (e) => {
-      const rgb = hexToRgb(e.target.value);
-      if (rgb) {
-        const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
-        state.h = hsl.h;
-        state.s = hsl.s;
-        state.l = Math.min(95, Math.max(5, hsl.l));
-        updateAll();
-      }
+    el.nativeColorPicker.addEventListener('input', () => setHex(normalizeHex(el.nativeColorPicker.value)));
+    el.nativeColorPicker.addEventListener('change', commit);
+    el.baseSwatchPreview.addEventListener('click', () => copyText(state.hex));
+
+    // Swatches and roles are re-rendered often, so one listener covers them all.
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('[data-copy]');
+      if (target) copyText(target.dataset.copy);
     });
 
-    el.baseSwatchPreview.addEventListener('click', () => {
-      copyText(state.palette.base.hex, `Copied base ${state.palette.base.hex}`);
+    el.randomizeBtn.addEventListener('click', () => {
+      const rgb = hslToRgb(
+        Math.floor(Math.random() * 360),
+        68 + Math.floor(Math.random() * 25),
+        44 + Math.floor(Math.random() * 16)
+      );
+      setHex(rgbToHex(rgb.r, rgb.g, rgb.b));
+      commit();
+    });
+
+    el.undoBtn.addEventListener('click', () => travel(-1));
+    el.redoBtn.addEventListener('click', () => travel(1));
+    document.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      // Text fields keep their own undo.
+      if (e.target.matches('input[type="text"], input[type="number"]')) return;
+      const key = e.key.toLowerCase();
+      if (key !== 'z' && key !== 'y') return;
+      e.preventDefault();
+      travel(key === 'y' || e.shiftKey ? 1 : -1);
+    });
+
+    el.saveBtn.addEventListener('click', () => {
+      const name = state.tokenName.trim() || 'brand';
+      if (state.saved.some((p) => p.hex === state.hex && p.name === name)) {
+        showToast('Already saved');
+        return;
+      }
+      state.saved.unshift({ hex: state.hex, name });
+      renderSaved();
+      showToast(persist() ? `Saved ${name} ${state.hex}` : "Saved until you close this tab. Browser storage is off.");
+    });
+
+    el.shareBtn.addEventListener('click', () => {
+      const url = new URL(location.href);
+      url.hash = '';
+      url.search = new URLSearchParams({ c: state.hex.slice(1), name: sanitizeTokenName(state.tokenName) });
+      copyText(
+        url.href,
+        location.protocol === 'file:' ? 'Copied. This link only works on this computer until the site is hosted.' : 'Copied link'
+      );
     });
 
     el.appThemeToggle.addEventListener('click', () => {
       state.appTheme = state.appTheme === 'light' ? 'dark' : 'light';
-      const isDark = state.appTheme === 'dark';
-      document.documentElement.setAttribute('data-theme', state.appTheme);
-      el.appThemeIcon.innerHTML = isDark ? MOON_ICON : SUN_ICON;
-      el.appThemeLabel.textContent = isDark ? 'Dark' : 'Light';
-      el.appThemeToggle.setAttribute('aria-pressed', String(isDark));
-
-      state.previewTheme = state.appTheme;
+      applyAppTheme();
       applyLivePreview();
+      renderTypography();
       renderExport();
-
-      if (isDark && (state.typo.bgKey === 'white' || state.typo.bgKey === 'tint-0')) {
-        state.typo.bgKey = 'shade-8';
-        state.typo.fgKey = 'tint-1';
-        el.typoBgSelect.value = state.typo.bgKey;
-        el.typoFgSelect.value = state.typo.fgKey;
-        renderTypography();
-      } else if (!isDark && (state.typo.bgKey === 'black' || state.typo.bgKey === 'shade-8')) {
-        state.typo.bgKey = 'tint-0';
-        state.typo.fgKey = 'shade-8';
-        el.typoBgSelect.value = state.typo.bgKey;
-        el.typoFgSelect.value = state.typo.fgKey;
-        renderTypography();
-      }
-    });
-
-    el.randomizeBtn.addEventListener('click', () => {
-      state.h = Math.floor(Math.random() * 360);
-      state.s = 68 + Math.floor(Math.random() * 25);
-      state.l = 44 + Math.floor(Math.random() * 16);
-      updateAll();
+      persist();
     });
 
     el.previewThemeToggle.addEventListener('click', () => {
@@ -529,16 +578,21 @@
       });
     });
 
-    // Typography events
-    el.fontPicker.addEventListener('change', (e) => {
-      state.typo.font = e.target.value;
-      renderTypography();
+    // Typography
+    const onTypo = (input, event, apply) =>
+      input.addEventListener(event, () => {
+        apply(input.value);
+        renderTypography();
+      });
+    onTypo(el.fontPicker, 'change', (v) => (state.typo.font = v));
+    onTypo(el.fontWeight, 'change', (v) => (state.typo.weight = v));
+    onTypo(el.scaleRatioPicker, 'change', (v) => (state.typo.ratio = Number(v)));
+    onTypo(el.baseSizeRange, 'input', (v) => {
+      state.typo.baseSize = Number(v);
+      el.baseSizeValue.textContent = `${v}px`;
     });
-
-    el.fontWeight.addEventListener('change', (e) => {
-      state.typo.weight = e.target.value;
-      renderTypography();
-    });
+    onTypo(el.typoBgSelect, 'change', (v) => Object.assign(state.typo, { bgKey: v, touched: true }));
+    onTypo(el.typoFgSelect, 'change', (v) => Object.assign(state.typo, { fgKey: v, touched: true }));
 
     el.italicToggle.addEventListener('click', () => {
       state.typo.italic = !state.typo.italic;
@@ -547,66 +601,44 @@
       renderTypography();
     });
 
-    el.baseSizeRange.addEventListener('input', (e) => {
-      state.typo.baseSize = Number(e.target.value);
-      el.baseSizeValue.textContent = `${state.typo.baseSize}px`;
-      renderTypography();
-    });
-
-    el.scaleRatioPicker.addEventListener('change', (e) => {
-      state.typo.ratio = Number(e.target.value);
-      renderTypography();
-    });
-
-    el.typoBgSelect.addEventListener('change', (e) => {
-      state.typo.bgKey = e.target.value;
-      renderTypography();
-    });
-
-    el.typoFgSelect.addEventListener('change', (e) => {
-      state.typo.fgKey = e.target.value;
-      renderTypography();
-    });
-
     el.swapTypoColors.addEventListener('click', () => {
-      const tmp = state.typo.bgKey;
-      state.typo.bgKey = state.typo.fgKey;
-      state.typo.fgKey = tmp;
-      el.typoBgSelect.value = state.typo.bgKey;
-      el.typoFgSelect.value = state.typo.fgKey;
+      const { bgKey, fgKey } = state.typo;
+      Object.assign(state.typo, { bgKey: fgKey, fgKey: bgKey, touched: true });
       renderTypography();
     });
 
-    // Export events
-    el.tokenNameInput.addEventListener('input', (e) => {
-      state.tokenName = e.target.value;
+    el.contrastFix.addEventListener('click', (e) => {
+      const button = e.target.closest('[data-fix]');
+      if (!button) return;
+      Object.assign(state.typo, { customHex: button.dataset.fix, fgKey: 'custom', touched: true });
+      renderTypography();
+      el.typoFgSelect.focus();
+    });
+
+    // Export
+    el.exportTabs.innerHTML = Object.entries(FORMATS)
+      .map(([key, f]) => `<button type="button" class="export-tab" data-format="${key}">${f.label}</button>`)
+      .join('');
+    el.exportTabs.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-format]');
+      if (!tab) return;
+      state.exportFormat = tab.dataset.format;
       renderExport();
     });
-
-    document.querySelectorAll('[data-export-format]').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('[data-export-format]').forEach((t) => {
-          t.classList.remove('active');
-          t.setAttribute('aria-selected', 'false');
-        });
-        tab.classList.add('active');
-        tab.setAttribute('aria-selected', 'true');
-        state.exportFormat = tab.dataset.exportFormat;
-        renderExport();
-      });
+    el.includeMixes.addEventListener('change', () => {
+      state.includeMixes = el.includeMixes.checked;
+      renderExport();
     });
-
+    el.tokenNameInput.addEventListener('input', () => {
+      state.tokenName = el.tokenNameInput.value;
+      renderExport();
+      persist();
+    });
     el.copyExportBtn.addEventListener('click', () => {
-      copyText(el.exportCodeOutput.textContent, `Copied ${state.exportFormat.toUpperCase()} export`);
+      copyText(el.exportCodeOutput.textContent, `Copied ${FORMATS[state.exportFormat].label}`);
     });
-
     el.downloadExportBtn.addEventListener('click', () => {
-      const extMap = { css: 'css', tailwind: 'js', json: 'json' };
-      const ext = extMap[state.exportFormat] || 'txt';
-      const name = (state.tokenName || 'brand').toLowerCase().replace(/[^a-z0-9-_]+/g, '-');
-      const filename =
-        state.exportFormat === 'tailwind' ? 'tailwind.config.js' : `${name}-palette.${ext}`;
-
+      const filename = FORMATS[state.exportFormat].file(sanitizeTokenName(state.tokenName));
       const blob = new Blob([el.exportCodeOutput.textContent], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -620,7 +652,11 @@
     });
   }
 
-  // Initialize
+  restore();
   bindEvents();
-  updateAll();
+  el.tokenNameInput.value = state.tokenName;
+  applyAppTheme();
+  setHex(state.hex);
+  commit();
+  renderSaved();
 })();

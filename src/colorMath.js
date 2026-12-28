@@ -1,15 +1,14 @@
 /**
- * Colour math, palette generation (Tints, Shades, Tones), and WCAG 2.1 contrast utilities.
+ * Colour math, OKLCH palette and theme generation, and WCAG 2.1 contrast utilities.
  * Exposed on window.ColorMath so the app works both over HTTP and file:// without a bundler.
  */
 (function (global) {
   'use strict';
 
-  const STEP_LABELS = {
-    9: [100, 200, 300, 400, 500, 600, 700, 800, 900],
-    10: [50, 100, 200, 300, 400, 500, 600, 700, 800, 900],
-    11: [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950],
-  };
+  const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
+  const WHITE = { r: 255, g: 255, b: 255 };
+  const INK = { r: 15, g: 23, b: 42 };
+  const BLACK = { r: 0, g: 0, b: 0 };
 
   function clamp(val, min, max) {
     return Math.min(max, Math.max(min, val));
@@ -46,7 +45,8 @@
     };
   }
 
-  function rgbToHsl(r, g, b) {
+  /** Unrounded HSL, so moving one slider never disturbs the other channels. */
+  function rgbToHslExact(r, g, b) {
     const rn = r / 255;
     const gn = g / 255;
     const bn = b / 255;
@@ -63,18 +63,19 @@
       } else {
         h = (rn - gn) / d + 4;
       }
-      h = Math.round(h * 60);
+      h *= 60;
       if (h < 0) h += 360;
     }
 
     const l = (max + min) / 2;
     const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
 
-    return {
-      h,
-      s: Math.round(s * 100),
-      l: Math.round(l * 100),
-    };
+    return { h, s: s * 100, l: l * 100 };
+  }
+
+  function rgbToHsl(r, g, b) {
+    const hsl = rgbToHslExact(r, g, b);
+    return { h: Math.round(hsl.h) % 360, s: Math.round(hsl.s), l: Math.round(hsl.l) };
   }
 
   function rgbToHex(r, g, b) {
@@ -140,93 +141,265 @@
     };
   }
 
-  function buildSwatch(stepLabel, rgb, mixPercent, referenceTextRgb) {
-    const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
-    const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
-    const whiteContrast = evaluateWcag(getContrastRatio(rgb, { r: 255, g: 255, b: 255 }));
-    const blackContrast = evaluateWcag(getContrastRatio(rgb, { r: 15, g: 23, b: 42 }));
-    const customContrast = referenceTextRgb
-      ? evaluateWcag(getContrastRatio(rgb, referenceTextRgb))
-      : null;
+  /**
+   * Most readable of white, ink and black. If neither white nor ink reaches AA,
+   * black always does, so the result is never below 4.5:1.
+   */
+  function bestInk(rgb) {
+    const white = getContrastRatio(rgb, WHITE);
+    const ink = getContrastRatio(rgb, INK);
+    if (white >= ink && white >= 4.5) return { rgb: WHITE, hex: '#FFFFFF', label: 'White', ratio: white };
+    if (ink >= 4.5) return { rgb: INK, hex: '#0F172A', label: 'Dark', ratio: ink };
+    return { rgb: BLACK, hex: '#000000', label: 'Dark', ratio: getContrastRatio(rgb, BLACK) };
+  }
 
-    // Best readable text color on this swatch
-    const bestInk = whiteContrast.ratio >= blackContrast.ratio ? '#FFFFFF' : '#0F172A';
+  /* ---------- OKLCH ---------- */
 
+  const toLinear = (v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  const toGamma = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255;
+
+  function rgbToOklch({ r, g, b }) {
+    const lr = toLinear(r), lg = toLinear(g), lb = toLinear(b);
+    const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+    const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+    const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+    const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    const c = Math.hypot(A, B);
+    // Grays carry a tiny rounding chroma; drop it so they stay truly neutral.
+    return { l: L, c: c < 0.0005 ? 0 : c, h: ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360 };
+  }
+
+  function oklchToLinear(L, c, h) {
+    const rad = (h * Math.PI) / 180;
+    const A = c * Math.cos(rad), B = c * Math.sin(rad);
+    const l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3);
+    const m = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3);
+    const s = Math.pow(L - 0.0894841775 * A - 1.291485548 * B, 3);
+    return [
+      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ];
+  }
+
+  /** OKLCH to sRGB. Chroma is reduced until the colour fits the sRGB gamut. */
+  function oklchToRgb(L, c, h) {
+    const light = clamp(L, 0, 1);
+    const fits = (chroma) => oklchToLinear(light, chroma, h).every((v) => v >= -0.0005 && v <= 1.0005);
+    let chroma = c;
+    if (!fits(chroma)) {
+      let lo = 0, hi = c;
+      for (let i = 0; i < 14; i++) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) lo = mid;
+        else hi = mid;
+      }
+      chroma = lo;
+    }
+    const [r, g, b] = oklchToLinear(light, chroma, h).map((v) => clamp(Math.round(toGamma(Math.max(0, v))), 0, 255));
+    return { r, g, b };
+  }
+
+  /** Nearest colour by lightness that meets `target` contrast on every background. */
+  function ensureContrast(rgb, backgrounds, target) {
+    const passes = (c) => backgrounds.every((bg) => getContrastRatio(c, bg) >= target);
+    if (passes(rgb)) return rgb;
+    const { l, c, h } = rgbToOklch(rgb);
+    for (let d = 0.005; d <= 1; d += 0.005) {
+      for (const next of [l - d, l + d]) {
+        if (next < 0 || next > 1) continue;
+        const candidate = oklchToRgb(next, c, h);
+        if (passes(candidate)) return candidate;
+      }
+    }
+    const worst = (c2) => Math.min(...backgrounds.map((bg) => getContrastRatio(c2, bg)));
+    return worst(WHITE) > worst(BLACK) ? WHITE : BLACK;
+  }
+
+  /* ---------- Palette ---------- */
+
+  function buildSwatch(step, rgb) {
     return {
-      step: stepLabel,
+      step,
       rgb,
-      hex,
-      hsl,
-      mixPercent: Math.round(mixPercent * 100),
-      bestInk,
-      contrastWhite: whiteContrast,
-      contrastBlack: blackContrast,
-      contrastCustom: customContrast,
+      hex: rgbToHex(rgb.r, rgb.g, rgb.b),
+      hsl: rgbToHsl(rgb.r, rgb.g, rgb.b),
+      ink: bestInk(rgb),
+      contrastWhite: evaluateWcag(getContrastRatio(rgb, WHITE)),
+      contrastBlack: evaluateWcag(getContrastRatio(rgb, INK)),
     };
   }
 
+  const SCALE_LIGHTNESS = [0.975, 0.94, 0.885, 0.81, 0.715, 0.62, 0.54, 0.46, 0.38, 0.3];
+
   /**
-   * Generates Tints (hue + white), Shades (hue + black), and Tones (hue + gray)
-   * across 9, 10, or 11 steps.
+   * One 50–900 scale, evenly spaced in OKLCH lightness. The exact base colour takes
+   * the step closest to its own lightness and the others are stretched around it.
    */
-  function generatePalette(h, s, l, stepCount, referenceTextRgb) {
-    const steps = STEP_LABELS[stepCount] || STEP_LABELS[11];
-    const n = steps.length;
-    const baseRgb = hslToRgb(h, s, l);
-    const white = { r: 255, g: 255, b: 255 };
-    const black = { r: 0, g: 0, b: 0 };
+  function generateScale(baseRgb) {
+    const base = rgbToOklch(baseRgb);
+    let pin = 0;
+    SCALE_LIGHTNESS.forEach((l, i) => {
+      if (Math.abs(l - base.l) < Math.abs(SCALE_LIGHTNESS[pin] - base.l)) pin = i;
+    });
+    const first = SCALE_LIGHTNESS[0];
+    const last = SCALE_LIGHTNESS[SCALE_LIGHTNESS.length - 1];
+    const pinned = SCALE_LIGHTNESS[pin];
+
+    return STEPS.map((step, i) => {
+      if (i === pin) return Object.assign(buildSwatch(step, baseRgb), { isBase: true });
+      const target = SCALE_LIGHTNESS[i];
+      const l =
+        i < pin
+          ? first + ((target - first) / (pinned - first)) * (base.l - first)
+          : last + ((target - last) / (pinned - last)) * (base.l - last);
+      // Ease colourfulness off towards white so light steps work as backgrounds.
+      const ease = l > base.l ? Math.pow((1 - l) / (1 - base.l), 0.75) : 1;
+      return buildSwatch(step, oklchToRgb(l, base.c * ease, base.h));
+    });
+  }
+
+  /** Classic mixes. The base itself is left out, as it already sits in the main scale. */
+  function generateMixes(baseRgb) {
+    const n = STEPS.length;
     const gray = { r: 128, g: 128, b: 128 };
+    const mix = (target, weight) => STEPS.map((step, i) => buildSwatch(step, mixRgb(baseRgb, target, weight(i))));
+    // Mixing white with white (or gray with gray) gives one repeated colour: not a scale.
+    const useful = (scale) => (new Set(scale.map((s) => s.hex)).size > 1 ? scale : []);
+    const isGray = baseRgb.r === baseRgb.g && baseRgb.g === baseRgb.b;
+    return {
+      tints: useful(mix(WHITE, (i) => 0.94 * Math.pow(1 - i / n, 1.12))),
+      shades: useful(mix(BLACK, (i) => 0.9 * Math.pow((i + 1) / n, 1.08))),
+      tones: isGray ? [] : useful(mix(gray, (i) => (0.92 * (i + 1)) / n)),
+    };
+  }
 
-    // Tints: from lightest (94% white) down to base colour (0% white)
-    const tints = steps.map((label, idx) => {
-      const t = idx / (n - 1);
-      // Slight ease-out so light steps remain distinct
-      const whiteWeight = 0.94 * Math.pow(1 - t, 1.12);
-      const rgb = mixRgb(baseRgb, white, whiteWeight);
-      return buildSwatch(label, rgb, whiteWeight, referenceTextRgb);
+  /* ---------- Theme roles ---------- */
+
+  const STATUS = {
+    success: { h: 150, c: 0.15, light: 0.52, dark: 0.74 },
+    warning: { h: 75, c: 0.16, light: 0.78, dark: 0.8 },
+    error: { h: 27, c: 0.2, light: 0.55, dark: 0.7 },
+  };
+
+  /** Text/background role pairs that must reach AA in both themes. */
+  const TEXT_PAIRS = [
+    ['text', 'background'],
+    ['text', 'surface'],
+    ['text', 'surface-muted'],
+    ['text-muted', 'background'],
+    ['text-muted', 'surface'],
+    ['text-muted', 'surface-muted'],
+    ['on-primary', 'primary'],
+    ['on-primary', 'primary-hover'],
+    ['primary-text', 'background'],
+    ['primary-text', 'surface'],
+    ['primary-text', 'primary-soft'],
+    ['on-primary-soft', 'primary-soft'],
+    ['on-success', 'success'],
+    ['on-success-soft', 'success-soft'],
+    ['on-warning', 'warning'],
+    ['on-warning-soft', 'warning-soft'],
+    ['on-error', 'error'],
+    ['on-error-soft', 'error-soft'],
+  ];
+
+  function generateTheme(baseRgb, mode) {
+    const dark = mode === 'dark';
+    const base = rgbToOklch(baseRgb);
+    const neutral = (l) => oklchToRgb(l, Math.min(base.c, 0.014), base.h);
+
+    const background = neutral(dark ? 0.16 : 0.985);
+    const surface = dark ? neutral(0.205) : WHITE;
+    const muted = neutral(dark ? 0.25 : 0.955);
+    const planes = [background, surface, muted];
+
+    // Keep the exact brand colour unless a button would vanish into the surface.
+    const minVisible = dark ? 3 : 1.2;
+    const primary =
+      getContrastRatio(baseRgb, surface) >= minVisible ? baseRgb : ensureContrast(baseRgb, planes, 3);
+    const onPrimary = bestInk(primary);
+    const p = rgbToOklch(primary);
+    // Hover darkens when the label has contrast to spare, otherwise it moves away from the label.
+    const whiteLabel = onPrimary.label === 'White';
+    const hoverL = whiteLabel ? p.l + (p.l < 0.25 ? 0.12 : -0.06) : p.l + (onPrimary.ratio > 8 ? -0.05 : 0.05);
+    const soft = oklchToRgb(dark ? 0.3 : 0.95, Math.min(base.c, dark ? 0.07 : 0.035), base.h);
+    const primaryText = ensureContrast(baseRgb, [...planes, soft], 4.5);
+
+    const roles = {
+      background,
+      surface,
+      'surface-muted': muted,
+      border: neutral(dark ? 0.32 : 0.9),
+      'border-strong': ensureContrast(neutral(dark ? 0.5 : 0.65), planes, 3),
+      text: neutral(dark ? 0.97 : 0.21),
+      'text-muted': ensureContrast(neutral(dark ? 0.74 : 0.5), planes, 4.5),
+      primary,
+      'primary-hover': oklchToRgb(hoverL, p.c, p.h),
+      'on-primary': onPrimary.rgb,
+      'primary-text': primaryText,
+      'primary-soft': soft,
+      'on-primary-soft': ensureContrast(oklchToRgb(dark ? 0.9 : 0.4, base.c * 0.6, base.h), [soft], 4.5),
+      ring: primaryText,
+    };
+
+    Object.entries(STATUS).forEach(([name, s]) => {
+      const solid = oklchToRgb(s[mode], s.c, s.h);
+      const softBg = oklchToRgb(dark ? 0.29 : 0.955, dark ? 0.06 : 0.04, s.h);
+      roles[name] = solid;
+      roles[`on-${name}`] = bestInk(solid).rgb;
+      roles[`${name}-soft`] = softBg;
+      roles[`on-${name}-soft`] = ensureContrast(oklchToRgb(dark ? 0.88 : 0.4, 0.1, s.h), [softBg], 4.5);
     });
 
-    // Shades: from base colour (0% black) down to deepest shade (90% black)
-    const shades = steps.map((label, idx) => {
-      const t = idx / (n - 1);
-      const blackWeight = 0.9 * Math.pow(t, 1.08);
-      const rgb = mixRgb(baseRgb, black, blackWeight);
-      return buildSwatch(label, rgb, blackWeight, referenceTextRgb);
+    const hex = {};
+    Object.entries(roles).forEach(([k, c]) => {
+      hex[k] = rgbToHex(c.r, c.g, c.b);
     });
+    return hex;
+  }
 
-    // Tones: from pure base colour (0% gray) to muted neutral (92% gray)
-    const tones = steps.map((label, idx) => {
-      const t = idx / (n - 1);
-      const grayWeight = 0.92 * t;
-      const rgb = mixRgb(baseRgb, gray, grayWeight);
-      return buildSwatch(label, rgb, grayWeight, referenceTextRgb);
+  function checkTheme(theme) {
+    return TEXT_PAIRS.map(([fg, bg]) => {
+      const ratio = getContrastRatio(hexToRgb(theme[fg]), hexToRgb(theme[bg]));
+      return { fg, bg, ratio, pass: ratio >= 4.5 };
     });
+  }
 
+  function generatePalette(hex) {
+    const rgb = hexToRgb(hex);
+    const scale = generateScale(rgb);
     return {
       base: {
-        h,
-        s,
-        l,
-        rgb: baseRgb,
-        hex: rgbToHex(baseRgb.r, baseRgb.g, baseRgb.b),
+        rgb,
+        hex: rgbToHex(rgb.r, rgb.g, rgb.b),
+        hsl: rgbToHsl(rgb.r, rgb.g, rgb.b),
+        step: scale.find((s) => s.isBase).step,
       },
-      steps,
-      tints,
-      shades,
-      tones,
+      scale,
+      ...generateMixes(rgb),
+      themes: { light: generateTheme(rgb, 'light'), dark: generateTheme(rgb, 'dark') },
     };
   }
 
   global.ColorMath = {
-    STEP_LABELS,
+    STEPS,
     hslToRgb,
     rgbToHsl,
+    rgbToHslExact,
     rgbToHex,
     hexToRgb,
-    mixRgb,
-    getRelativeLuminance,
+    rgbToOklch,
     getContrastRatio,
     evaluateWcag,
+    bestInk,
+    ensureContrast,
+    checkTheme,
     generatePalette,
   };
 })(window);

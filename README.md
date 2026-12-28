@@ -1,15 +1,24 @@
-# HueForge — Hue-to-Palette Studio
+# HueForge
 
-A zero-dependency, single-page front-end colour tool that generates full colour families from a single base hue.
+Turn one brand colour into an accessible light and dark theme, ready to paste into your code. No dependencies and no build step.
 
 ## Features
 
-- **10-Step Colour Scales**: Generates **Tints** (hue + white), **Shades** (hue + black), and **Tones** (hue + gray) with hex codes and one-click copy buttons.
-- **WCAG 2.1 Contrast Badges**: Displays **AA** and **AAA** pass/fail badges and contrast ratios against both white (`#FFFFFF`) and dark ink (`#0F172A`) on every swatch.
-- **Live UI Preview**: Simulates a complete website (navbar, breadcrumbs, buttons, badges, form controls, alerts, media cards, KPIs, and data table) with a Light/Dark mode toggle.
-- **Typography & Contrast Panel**: Font picker, weights (`300–800`), italic toggle, modular type scale, and live text-on-colour contrast checker.
-- **Export**: Copy or download your palette as **CSS Variables**, **Tailwind Config**, or **JSON**.
+- **One 50–900 scale**: steps are evenly spaced in OKLCH. Your exact hex is kept, at the step that matches its lightness.
+- **Light and dark theme roles**: background, surface, text, border, primary, success, warning, error and more. Text pairs are adjusted to meet WCAG AA (4.5:1).
+- **Live preview**: the controls stay on screen while you see the theme on real components.
+- **Contrast checker**: test any text and background pair. If it fails, you get the nearest colour that passes.
+- **Undo, saved palettes and links**: your work is stored in the browser, and a link reopens the same palette.
+- **Export**: CSS variables, Tailwind v4, Tailwind v3, design tokens (DTCG) or JSON. Tints, shades and tones are optional.
 
 ## Usage
 
-Open `index.html` directly in any browser, or deploy the static files directly to Vercel, GitHub Pages, or Netlify with no build step required.
+Open `index.html` in a browser, or host the files on any static host.
+
+## Tests
+
+With Node 18 or later:
+
+```bash
+node --test
+```
