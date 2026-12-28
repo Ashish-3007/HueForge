@@ -425,10 +425,6 @@ body {
   gap: 12px;
 }
 
-.slider-pair {
-  display: grid;
-  gap: 16px;
-}
 
 .slider-head {
   display: flex;
@@ -2768,9 +2764,6 @@ body {
     margin-bottom: 40px;
   }
 
-  .slider-pair {
-    grid-template-columns: 1fr 1fr;
-  }
 
   .typo-layout,
   .roles-layout {

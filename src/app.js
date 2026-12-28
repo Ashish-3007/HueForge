@@ -35,7 +35,7 @@
     harmony: DEFAULT_HARMONY, // a key of HARMONIES
     turn: 0, // how many places the supporting colours have moved between roles
     explore: 'primary', // the colour shown under hues, tints, shades and tones
-    hsl: { h: 0, s: 0, l: 0 }, // slider positions, unrounded
+    hsl: { h: 0, s: 0, l: 0 }, // the main colour as HSL, unrounded, for the hue bar
     appTheme: 'dark', // 'light' | 'dark'
     previewTheme: 'dark', // 'light' | 'dark'
     typo: {
@@ -64,7 +64,7 @@
   const el = Object.fromEntries(
     [
       'headerBrandDot', 'baseSwatchPreview', 'hexInput', 'nativeColorPicker', 'hueRange', 'hueNumber',
-      'satRange', 'satValue', 'lightRange', 'lightValue', 'appThemeToggle', 'appThemeIcon', 'appThemeLabel',
+      'appThemeToggle', 'appThemeIcon', 'appThemeLabel',
       'randomizeBtn', 'undoBtn', 'redoBtn', 'saveBtn', 'shareBtn', 'savedWrap', 'savedList',
       'comboGrid', 'comboSelect', 'wheel', 'comboName', 'comboDesc', 'comboColors', 'comboSwap',
       'exploreTabs', 'scaleDesc', 'scaleGrid', 'huesGrid', 'tintsGrid', 'shadesGrid', 'tonesGrid', 'rolesLight', 'rolesDark',
@@ -122,9 +122,13 @@
     updateAll();
   }
 
-  function setChannel(channel, value) {
-    state.hsl[channel] = value;
-    const rgb = hslToRgb(state.hsl.h, state.hsl.s, state.hsl.l);
+  /** Turns the main colour around the wheel and leaves its strength and lightness alone. */
+  function setHue(h) {
+    const { hsl } = state;
+    hsl.h = h;
+    // Grays, black and white look the same at every hue, so start those from a clear colour.
+    if (hsl.s < 1) Object.assign(hsl, { s: 70, l: 50 });
+    const rgb = hslToRgb(hsl.h, hsl.s, hsl.l);
     state.hex = rgbToHex(rgb.r, rgb.g, rgb.b);
     updateAll();
   }
@@ -265,16 +269,9 @@
 
   function syncControlInputs() {
     const { hex, hsl } = state;
-    const h = Math.round(hsl.h), s = Math.round(hsl.s), l = Math.round(hsl.l);
+    const h = Math.round(hsl.h);
     el.hueRange.value = h;
     if (document.activeElement !== el.hueNumber) el.hueNumber.value = h;
-    el.satRange.value = s;
-    el.satValue.textContent = `${s}%`;
-    el.lightRange.value = l;
-    el.lightValue.textContent = `${l}%`;
-    el.satRange.style.background = `linear-gradient(to right, hsl(${h} 0% ${l}%), hsl(${h} 100% ${l}%))`;
-    el.lightRange.style.background = `linear-gradient(to right, #000, hsl(${h} ${s}% 50%), #fff)`;
-
     if (document.activeElement !== el.hexInput) el.hexInput.value = hex;
     el.nativeColorPicker.value = hex.toLowerCase();
     el.baseSwatchPreview.style.backgroundColor = hex;
@@ -697,18 +694,12 @@
   /* ---------- Events ---------- */
 
   function bindEvents() {
-    [
-      [el.hueRange, 'h'],
-      [el.satRange, 's'],
-      [el.lightRange, 'l'],
-    ].forEach(([input, channel]) => {
-      input.addEventListener('input', () => setChannel(channel, Number(input.value)));
-      input.addEventListener('change', commit);
-    });
+    el.hueRange.addEventListener('input', () => setHue(Number(el.hueRange.value)));
+    el.hueRange.addEventListener('change', commit);
 
     el.hueNumber.addEventListener('input', () => {
       if (el.hueNumber.value === '') return;
-      setChannel('h', Math.min(360, Math.max(0, Number(el.hueNumber.value) || 0)));
+      setHue(Math.min(360, Math.max(0, Number(el.hueNumber.value) || 0)));
     });
     el.hueNumber.addEventListener('change', commit);
     el.hueNumber.addEventListener('blur', () => {
