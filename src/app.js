@@ -28,26 +28,39 @@
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
   const STORE_KEY = 'hueforge.v1';
-  const ROLE_NAMES = { primary: 'Main', secondary: 'Secondary', accent: 'Accent', extra: 'Extra' };
+  const ROLE_NAMES = {
+    text: 'Text',
+    background: 'Background',
+    primary: 'Primary',
+    secondary: 'Secondary',
+    accent: 'Accent',
+    extra: 'Extra',
+  };
+  const PAGE_FIELDS = ['text', 'background']; // these two are set separately for light and dark
+  const COMPANIONS = ['secondary', 'accent', 'extra'];
+  const NO_CUSTOM = {
+    secondary: null,
+    accent: null,
+    extra: null,
+    light: { text: null, background: null },
+    dark: { text: null, background: null },
+  };
 
   const state = {
-    hex: '#2563EB', // the exact main colour; everything else is worked out from it
+    hex: '#2563EB', // the exact primary colour; everything else is matched to it
     harmony: DEFAULT_HARMONY, // a key of HARMONIES
     turn: 0, // how many places the supporting colours have moved between roles
     explore: 'primary', // the colour shown under hues, tints, shades and tones
-    hsl: { h: 0, s: 0, l: 0 }, // the main colour as HSL, unrounded, for the hue bar
+    custom: structuredClone(NO_CUSTOM), // colours the user picked instead of the matched ones
     appTheme: 'dark', // 'light' | 'dark'
-    previewTheme: 'dark', // 'light' | 'dark'
     typo: {
-      font: "'Inter', system-ui, sans-serif",
       weight: '400',
       italic: false,
       baseSize: 16,
       ratio: 1.2,
-      bgKey: '900',
-      fgKey: '100',
+      bgKey: 'background',
+      fgKey: 'text',
       customHex: null, // text colour accepted from a contrast suggestion
-      touched: false, // once the user picks a pair, theme changes leave it alone
     },
     exportFormat: 'css',
     includeMixes: false,
@@ -63,10 +76,9 @@
 
   const el = Object.fromEntries(
     [
-      'headerBrandDot', 'baseSwatchPreview', 'hexInput', 'nativeColorPicker', 'hueRange', 'hueNumber',
-      'appThemeToggle', 'appThemeIcon', 'appThemeLabel',
+      'fields', 'textWarning',
       'randomizeBtn', 'undoBtn', 'redoBtn', 'saveBtn', 'shareBtn', 'savedWrap', 'savedList',
-      'comboGrid', 'comboSelect', 'wheel', 'comboName', 'comboDesc', 'comboColors', 'comboSwap',
+      'comboGrid', 'comboSelect', 'wheel', 'comboName', 'comboDesc', 'comboSwap',
       'exploreTabs', 'scaleDesc', 'scaleGrid', 'huesGrid', 'tintsGrid', 'shadesGrid', 'tonesGrid', 'rolesLight', 'rolesDark',
       'previewStage', 'previewThemeToggle', 'previewThemeIcon', 'previewThemeLabel',
       'templateTabs', 'contentToggle', 'contentEditor', 'contentFont', 'contentReset',
@@ -112,31 +124,67 @@
     return rgb ? rgbToHex(rgb.r, rgb.g, rgb.b) : null;
   }
 
-  function setHex(hex) {
-    const { r, g, b } = hexToRgb(hex);
-    const hsl = rgbToHslExact(r, g, b);
-    // Grays have no hue of their own, so leave the hue slider where it was.
-    if (hsl.s === 0) hsl.h = state.hsl.h;
-    state.hex = hex;
-    state.hsl = hsl;
+  /** The colour a field shows in the current theme. Null for a fourth colour the combination lacks. */
+  function fieldHex(field) {
+    if (PAGE_FIELDS.includes(field)) return state.palette.themes[state.appTheme][field];
+    const { combo } = state.palette;
+    const own = combo.find((c) => c.role === field);
+    if (own) return own.hex;
+    return field === 'accent' ? combo[1].hex : null;
+  }
+
+  /** Where a field's own value lives: per theme for text and background, shared for the rest. */
+  const customSlot = (field) => (PAGE_FIELDS.includes(field) ? state.custom[state.appTheme] : state.custom);
+  const isCustom = (field) => Boolean(customSlot(field)[field]);
+
+  /** Sets a field to an exact hex, or back to the matched colour with null. */
+  function setField(field, hex) {
+    if (field === 'primary') state.hex = hex;
+    else customSlot(field)[field] = hex;
     updateAll();
   }
 
-  /** Turns the main colour around the wheel and leaves its strength and lightness alone. */
-  function setHue(h) {
-    const { hsl } = state;
-    hsl.h = h;
-    // Grays, black and white look the same at every hue, so start those from a clear colour.
-    if (hsl.s < 1) Object.assign(hsl, { s: 70, l: 50 });
-    const rgb = hslToRgb(hsl.h, hsl.s, hsl.l);
-    state.hex = rgbToHex(rgb.r, rgb.g, rgb.b);
-    updateAll();
+  // Unrounded HSL behind each hue bar, so dragging away and back loses nothing.
+  const barHsl = {};
+
+  function hslFor(field) {
+    const hex = fieldHex(field);
+    if (barHsl[field]?.hex === hex) return barHsl[field];
+    const { r, g, b } = hexToRgb(hex);
+    const hsl = rgbToHslExact(r, g, b);
+    // Grays have no hue of their own, so leave the bar where it was.
+    if (hsl.s < 1) hsl.h = barHsl[field]?.h ?? 0;
+    barHsl[field] = { ...hsl, hex };
+    return barHsl[field];
   }
+
+  /** Turns a colour around the wheel and leaves its strength and lightness alone. */
+  function setHue(field, h) {
+    const hsl = { ...hslFor(field), h };
+    if (PAGE_FIELDS.includes(field)) {
+      // Near-black and near-white need some strength before a hue shows.
+      hsl.s = Math.max(hsl.s, 35);
+      hsl.l = Math.min(95, Math.max(8, hsl.l));
+    } else if (hsl.s < 1) {
+      // Grays look the same at every hue, so start those from a clear colour.
+      Object.assign(hsl, { s: 70, l: 50 });
+    }
+    const rgb = hslToRgb(hsl.h, hsl.s, hsl.l);
+    hsl.hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+    barHsl[field] = hsl;
+    setField(field, hsl.hex);
+  }
+
+  /** A copy of everything that defines the palette, for undo, saving and storage. */
+  const snapshot = () => {
+    const { hex, harmony, turn, custom } = state;
+    return structuredClone({ hex, harmony, turn, custom });
+  };
 
   function persist() {
     try {
-      const { hex, harmony, turn, tokenName, appTheme, saved, template, content } = state;
-      const data = { hex, harmony, turn, tokenName, appTheme, saved, template, content };
+      const { tokenName, appTheme, saved, template, content } = state;
+      const data = { ...snapshot(), tokenName, appTheme, saved, template, content };
       localStorage.setItem(STORE_KEY, JSON.stringify(data));
       return true;
     } catch {
@@ -146,11 +194,9 @@
 
   /** Records a finished change as one undo step. Dragging a slider counts once. */
   function commit() {
-    const { hex, harmony, turn } = state;
-    const last = history.items[history.index];
-    if (last?.hex !== hex || last.harmony !== harmony || last.turn !== turn) {
-      history.items = history.items.slice(0, history.index + 1).slice(-99);
-      history.items.push({ hex, harmony, turn, hsl: { ...state.hsl } });
+    const next = snapshot();
+    if (JSON.stringify(history.items[history.index]) !== JSON.stringify(next)) {
+      history.items = [...history.items.slice(0, history.index + 1).slice(-99), next];
       history.index = history.items.length - 1;
     }
     renderHistoryButtons();
@@ -161,7 +207,7 @@
     const item = history.items[history.index + step];
     if (!item) return;
     history.index += step;
-    Object.assign(state, item, { hsl: { ...item.hsl } });
+    Object.assign(state, structuredClone(item));
     updateAll();
     renderHistoryButtons();
     persist();
@@ -172,14 +218,25 @@
     el.redoBtn.disabled = history.index >= history.items.length - 1;
   }
 
-  /** Reads a colour and its combination from stored data. Returns null without a usable colour. */
+  /** Reads a colour, its combination and the user's own colours from stored data. Returns null without a usable colour. */
   function parseSet(data) {
     // One earlier version stored its main colour as colors.primary.
     const hex = normalizeHex(data?.hex || data?.colors?.primary || '');
     if (!hex) return null;
     const harmony = Object.hasOwn(HARMONIES, data.harmony) ? data.harmony : DEFAULT_HARMONY;
     const turn = Number(data.turn);
-    return { hex, harmony, turn: turn > 0 && turn < HARMONIES[harmony].angles.length ? Math.floor(turn) : 0 };
+    const from = data.custom || data.colors || {};
+    const own = (source, keys) => Object.fromEntries(keys.map((k) => [k, normalizeHex(source?.[k] || '')]));
+    return {
+      hex,
+      harmony,
+      turn: turn > 0 && turn < HARMONIES[harmony].angles.length ? Math.floor(turn) : 0,
+      custom: {
+        ...own(from, COMPANIONS),
+        light: own(from.light, PAGE_FIELDS),
+        dark: own(from.dark, PAGE_FIELDS),
+      },
+    };
   }
 
   /** Stored data and links can be edited by hand, so everything is validated. */
@@ -207,9 +264,21 @@
     }
 
     const params = new URLSearchParams(location.search);
-    const shared = parseSet({ hex: params.get('c'), harmony: params.get('h'), turn: params.get('t') });
+    const shared = parseSet({
+      hex: params.get('c'),
+      harmony: params.get('h'),
+      turn: params.get('t'),
+      custom: {
+        secondary: params.get('s'),
+        accent: params.get('a'),
+        extra: params.get('e'),
+        light: { text: params.get('lt'), background: params.get('lb') },
+        dark: { text: params.get('dt'), background: params.get('db') },
+      },
+    });
     if (shared) {
       Object.assign(state, shared);
+      if (params.get('m') === 'light' || params.get('m') === 'dark') state.appTheme = params.get('m');
       if (params.get('name')) state.tokenName = params.get('name').slice(0, 24);
       try {
         // Drop the query so later edits aren't undone by a refresh.
@@ -230,7 +299,7 @@
         apply.className = 'saved-apply';
         const dots = document.createElement('span');
         dots.className = 'saved-colors';
-        combine(p.hex, p.harmony, p.turn).forEach((c) => {
+        generatePalette(p.hex, p.harmony, p.turn, p.custom).combo.forEach((c) => {
           const dot = document.createElement('span');
           dot.className = 'saved-dot';
           dot.style.background = c.hex;
@@ -243,9 +312,9 @@
         apply.addEventListener('click', () => {
           state.tokenName = p.name;
           el.tokenNameInput.value = p.name;
-          state.harmony = p.harmony;
-          state.turn = p.turn;
-          setHex(p.hex);
+          const { name, ...set } = p;
+          Object.assign(state, structuredClone(set));
+          updateAll();
           commit();
         });
         const remove = document.createElement('button');
@@ -267,15 +336,92 @@
 
   /* ---------- Rendering ---------- */
 
-  function syncControlInputs() {
-    const { hex, hsl } = state;
-    const h = Math.round(hsl.h);
-    el.hueRange.value = h;
-    if (document.activeElement !== el.hueNumber) el.hueNumber.value = h;
-    if (document.activeElement !== el.hexInput) el.hexInput.value = hex;
-    el.nativeColorPicker.value = hex.toLowerCase();
-    el.baseSwatchPreview.style.backgroundColor = hex;
-    el.headerBrandDot.style.backgroundColor = hex;
+  function buildFields() {
+    el.fields.innerHTML = Object.entries(ROLE_NAMES)
+      .map(
+        ([field, name]) => `
+      <div class="field" data-field="${field}">
+        <input type="color" class="field-swatch" aria-label="${name} colour picker" title="Open the colour picker" />
+        <div class="field-row">
+          <label class="field-name" for="hex-${field}">${name}</label>
+          <input type="text" id="hex-${field}" class="studio-input mono-input" maxlength="7" spellcheck="false" autocomplete="off" />
+        </div>
+        <input type="range" class="range-slider hue-slider" min="0" max="360" aria-label="${name} hue" />
+        <div class="field-note"></div>
+      </div>`
+      )
+      .join('');
+    el.fields.querySelectorAll('.field').forEach((node) => {
+      const { field } = node.dataset;
+      const [picker, hexInput, hueBar] = node.querySelectorAll('input');
+
+      hueBar.addEventListener('input', () => setHue(field, Number(hueBar.value)));
+      hueBar.addEventListener('change', commit);
+      picker.addEventListener('input', () => setField(field, normalizeHex(picker.value)));
+      picker.addEventListener('change', commit);
+
+      // Update live once six digits are in; short forms wait for Enter or blur.
+      hexInput.addEventListener('input', () => {
+        const hex = normalizeHex(hexInput.value);
+        if (hex && hexInput.value.replace('#', '').trim().length === 6) setField(field, hex);
+      });
+      hexInput.addEventListener('blur', () => {
+        const hex = normalizeHex(hexInput.value);
+        if (!hex) showToast('Enter a hex colour such as #2563EB');
+        // Leaving a field untouched must not turn a matched colour into a chosen one.
+        else if (hex !== fieldHex(field)) setField(field, hex);
+        hexInput.value = fieldHex(field) || '';
+        commit();
+      });
+      hexInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') hexInput.blur();
+      });
+      node.querySelector('.field-note').addEventListener('click', (e) => {
+        if (!e.target.closest('button')) return;
+        setField(field, null);
+        commit();
+        hexInput.focus();
+      });
+    });
+  }
+
+  function fieldNote(field) {
+    if (field === 'primary') return 'Everything else follows this';
+    if (isCustom(field)) return '<button type="button">Match to primary</button>';
+    if (field === 'accent' && !state.palette.combo[2]) return 'Same as secondary';
+    return 'Matched to primary';
+  }
+
+  function renderFields() {
+    el.fields.querySelectorAll('.field').forEach((node) => {
+      const { field } = node.dataset;
+      const hex = fieldHex(field);
+      node.hidden = !hex;
+      if (!hex) return;
+      const [picker, hexInput, hueBar] = node.querySelectorAll('input');
+      picker.value = hex.toLowerCase();
+      if (document.activeElement !== hexInput) hexInput.value = hex;
+      hueBar.value = Math.round(hslFor(field).h);
+      const note = node.querySelector('.field-note');
+      const html = fieldNote(field);
+      if (note.innerHTML !== html) note.innerHTML = html;
+    });
+
+    const bg = hexToRgb(fieldHex('background'));
+    const text = hexToRgb(fieldHex('text'));
+    const ratio = getContrastRatio(text, bg);
+    el.textWarning.hidden = ratio >= 4.5;
+    if (ratio < 4.5) {
+      const fix = ensureContrast(text, [bg], 4.5);
+      const fixHex = rgbToHex(fix.r, fix.g, fix.b);
+      el.textWarning.innerHTML = `
+        <span>Your text is hard to read on this background: ${ratio.toFixed(1)}:1, and 4.5:1 is the minimum.</span>
+        <button type="button" class="btn-studio btn-studio-outline" data-fix="${fixHex}">
+          <span class="saved-dot" style="background:${fixHex}"></span>Use ${fixHex} for text
+        </button>`;
+    }
+
+    const { hex } = state;
     document.documentElement.style.setProperty('--studio-accent', hex);
     document.documentElement.style.setProperty('--studio-accent-ink', bestInk(hexToRgb(hex)).hex);
   }
@@ -305,20 +451,22 @@
   function renderWheel() {
     const { combo, harmony } = state.palette;
     const start = wheelHue(combo[0].rgb);
-    const mono = harmony === 'monochromatic';
-    const dots = combo.map((c, i) => {
-      const rad = ((start + c.angle - 90) * Math.PI) / 180;
-      // One hue has one spot on the rim, so its lighter and darker versions step inwards.
-      const radius = mono ? 88 - i * 30 : 88;
-      return { ...c, x: 100 + radius * Math.cos(rad), y: 100 + radius * Math.sin(rad) };
+    const taken = [];
+    const dots = combo.map((c) => {
+      const angle = (c.angle + 720) % 360;
+      // Colours that share a hue step inwards so none is hidden.
+      const radius = 86 - 30 * taken.filter((a) => Math.min(Math.abs(a - angle), 360 - Math.abs(a - angle)) < 9).length;
+      taken.push(angle);
+      const rad = ((start + angle - 90) * Math.PI) / 180;
+      return { ...c, angle, x: 100 + radius * Math.cos(rad), y: 100 + radius * Math.sin(rad) };
     });
-    const around = [...dots].sort((a, b) => ((a.angle + 360) % 360) - ((b.angle + 360) % 360));
+    const around = [...dots].sort((a, b) => a.angle - b.angle);
     const points = around.map((d) => `${d.x.toFixed(1)},${d.y.toFixed(1)}`).join(' ');
     el.wheel.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true">
       <polygon class="wheel-line" points="${points}"/>
       ${[...dots]
         .reverse()
-        .map((d) => `<circle class="wheel-dot" cx="${d.x}" cy="${d.y}" r="${d.role === 'primary' ? 13 : 9}" fill="${d.hex}"/>`)
+        .map((d) => `<circle class="wheel-dot" cx="${d.x}" cy="${d.y}" r="${d.role === 'primary' ? 17 : 13}" fill="${d.hex}"/>`)
         .join('')}
     </svg>`;
     el.wheel.setAttribute('aria-label', `${HARMONIES[harmony].label} colours on the colour wheel`);
@@ -344,13 +492,8 @@
     el.comboSelect.value = harmony;
     const { label, desc, use } = HARMONIES[harmony];
     el.comboName.textContent = label;
-    el.comboDesc.textContent = `${desc} ${use}`;
-    el.comboColors.innerHTML = palette.combo
-      .map(
-        (c) => `<button type="button" class="combo-color" data-copy="${c.hex}" title="Copy ${c.hex}"
-          style="background:${c.hex};color:${bestInk(c.rgb).hex}"><span>${ROLE_NAMES[c.role]}</span><span class="swatch-hex">${c.hex}</span></button>`
-      )
-      .join('');
+    const changed = palette.combo.some((c) => c.custom);
+    el.comboDesc.textContent = `${desc} ${use}${changed ? ' You have changed some of its colours.' : ''}`;
     el.comboSwap.hidden = palette.combo.length < 3;
     renderWheel();
   }
@@ -358,6 +501,7 @@
   function setHarmony(key) {
     state.harmony = key;
     state.turn = 0;
+    COMPANIONS.forEach((k) => (state.custom[k] = null));
     updateAll();
     commit();
   }
@@ -365,14 +509,15 @@
   function renderPalettes() {
     const p = state.palette;
     // A smaller combination may no longer have the colour being explored.
-    const current = p.combo.find((c) => c.role === state.explore) || p.combo[0];
-    state.explore = current.role;
-    const sets = explore(current.hex);
-    el.scaleDesc.textContent = `Every version of ${current.hex}, with the text colour that reads best on it. Click to copy.`;
-    el.exploreTabs.innerHTML = p.combo
-      .map((c) => {
-        const active = c === current;
-        return `<button type="button" class="export-tab${active ? ' active' : ''}" data-explore="${c.role}" aria-pressed="${active}"><span class="explore-dot" style="background:${c.hex}"></span>${ROLE_NAMES[c.role]}</button>`;
+    if (!fieldHex(state.explore)) state.explore = 'primary';
+    const hex = fieldHex(state.explore);
+    const sets = explore(hex);
+    el.scaleDesc.textContent = `Every version of ${hex}, with the text colour that reads best on it. Click to copy.`;
+    el.exploreTabs.innerHTML = Object.keys(ROLE_NAMES)
+      .filter(fieldHex)
+      .map((field) => {
+        const active = field === state.explore;
+        return `<button type="button" class="export-tab${active ? ' active' : ''}" data-explore="${field}" aria-pressed="${active}"><span class="explore-dot" style="background:${fieldHex(field)}"></span>${ROLE_NAMES[field]}</button>`;
       })
       .join('');
     renderSwatches(el.huesGrid, sets.hues, '', 'Grays have no hue to turn.');
@@ -397,8 +542,8 @@
 
   function applyLivePreview() {
     const p = state.palette;
-    const theme = p.themes[state.previewTheme];
-    const isDark = state.previewTheme === 'dark';
+    const theme = p.themes[state.appTheme];
+    const isDark = state.appTheme === 'dark';
     const step = (n) => p.scale.find((s) => s.step === n).hex;
 
     const vars = {
@@ -445,8 +590,8 @@
       vars[`s${s.step}`] = s.hex;
     });
     Object.entries(vars).forEach(([k, v]) => el.previewStage.style.setProperty(`--pv-${k}`, v));
-    el.previewStage.style.colorScheme = state.previewTheme;
-    el.previewStage.setAttribute('data-preview-theme', state.previewTheme);
+    el.previewStage.style.colorScheme = state.appTheme;
+    el.previewStage.setAttribute('data-preview-theme', state.appTheme);
 
     const checks = [...checkTheme(p.themes.light), ...checkTheme(p.themes.dark)];
     el.pvPassRate.textContent = `${checks.filter((c) => c.pass).length}/${checks.length}`;
@@ -525,6 +670,7 @@
       input.placeholder = DEFAULT_CONTENT[input.dataset.content];
     });
     el.contentFont.value = state.content.font || el.contentFont.options[0].value;
+    el.fontPicker.value = el.contentFont.value;
     el.logoOnly.checked = state.content.logoOnly;
   }
 
@@ -557,14 +703,12 @@
 
   function getTypoOptions() {
     const options = [
+      ...Object.keys(ROLE_NAMES)
+        .filter((field) => field !== 'primary' && fieldHex(field))
+        .map((field) => ({ key: field, label: `${ROLE_NAMES[field]} ${fieldHex(field)}`, hex: fieldHex(field) })),
+      ...state.palette.scale.map((s) => ({ key: String(s.step), label: `Primary ${s.step} ${s.hex}`, hex: s.hex })),
       { key: 'white', label: 'White #FFFFFF', hex: '#FFFFFF' },
       { key: 'ink', label: 'Ink #0F172A', hex: '#0F172A' },
-      // Keys stay the same in every combination, so a chosen pair survives a change.
-      ...['secondary', 'accent', 'extra'].map((role, i) => {
-        const { hex } = state.palette.combo[i + 1] || state.palette.combo[1];
-        return { key: role, label: `${ROLE_NAMES[role]} ${hex}`, hex };
-      }),
-      ...state.palette.scale.map((s) => ({ key: String(s.step), label: `Main ${s.step} ${s.hex}`, hex: s.hex })),
     ];
     const { customHex } = state.typo;
     if (customHex) options.push({ key: 'custom', label: `Suggested ${customHex}`, hex: customHex });
@@ -574,6 +718,9 @@
   function renderTypography() {
     const options = getTypoOptions();
     const { typo } = state;
+    // The combination may have lost the colour that was picked here.
+    if (!options.some((o) => o.key === typo.bgKey)) typo.bgKey = 'background';
+    if (!options.some((o) => o.key === typo.fgKey)) typo.fgKey = 'text';
     const fill = (select, key) => {
       select.replaceChildren(...options.map((o) => new Option(o.label, o.key, false, o.key === key)));
     };
@@ -608,11 +755,11 @@
         </button>`;
     }
 
-    const { font, weight, italic, baseSize, ratio: scaleRatio } = typo;
+    const { weight, italic, baseSize, ratio: scaleRatio } = typo;
     Object.assign(el.typoSpecimenBox.style, {
       backgroundColor: bg.hex,
       color: fg.hex,
-      fontFamily: font,
+      fontFamily: state.content.font || el.fontPicker.options[0].value,
       fontWeight: weight,
       fontStyle: italic ? 'italic' : 'normal',
     });
@@ -668,8 +815,9 @@
   }
 
   function updateAll() {
-    syncControlInputs();
-    state.palette = generatePalette(state.hex, state.harmony, state.turn);
+    const { hex, harmony, turn, custom } = state;
+    state.palette = generatePalette(hex, harmony, turn, custom);
+    renderFields();
     renderCombos();
     renderPalettes();
     applyLivePreview();
@@ -678,54 +826,29 @@
   }
 
   function applyAppTheme() {
-    const isDark = state.appTheme === 'dark';
     document.documentElement.setAttribute('data-theme', state.appTheme);
     document.documentElement.style.colorScheme = state.appTheme;
-    el.appThemeIcon.innerHTML = isDark ? MOON_ICON : SUN_ICON;
-    el.appThemeLabel.textContent = isDark ? 'Dark' : 'Light';
-    el.appThemeToggle.setAttribute('aria-pressed', String(isDark));
-    state.previewTheme = state.appTheme;
-    if (!state.typo.touched) {
-      state.typo.bgKey = isDark ? '900' : '50';
-      state.typo.fgKey = isDark ? '100' : '800';
-    }
+    document.querySelectorAll('[data-mode]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.mode === state.appTheme));
+    });
+  }
+
+  function setTheme(mode) {
+    state.appTheme = mode;
+    applyAppTheme();
+    updateAll();
+    persist();
   }
 
   /* ---------- Events ---------- */
 
   function bindEvents() {
-    el.hueRange.addEventListener('input', () => setHue(Number(el.hueRange.value)));
-    el.hueRange.addEventListener('change', commit);
-
-    el.hueNumber.addEventListener('input', () => {
-      if (el.hueNumber.value === '') return;
-      setHue(Math.min(360, Math.max(0, Number(el.hueNumber.value) || 0)));
-    });
-    el.hueNumber.addEventListener('change', commit);
-    el.hueNumber.addEventListener('blur', () => {
-      el.hueNumber.value = Math.round(state.hsl.h);
-    });
-
-    // Update live once six digits are in; short forms wait for Enter or blur.
-    el.hexInput.addEventListener('input', () => {
-      const hex = normalizeHex(el.hexInput.value);
-      if (hex && el.hexInput.value.replace('#', '').trim().length === 6) setHex(hex);
-    });
-    const commitHexInput = () => {
-      const hex = normalizeHex(el.hexInput.value);
-      if (hex && hex !== state.hex) setHex(hex);
-      if (!hex) showToast('Enter a hex colour such as #2563EB');
-      el.hexInput.value = state.hex;
+    el.textWarning.addEventListener('click', (e) => {
+      const button = e.target.closest('[data-fix]');
+      if (!button) return;
+      setField('text', button.dataset.fix);
       commit();
-    };
-    el.hexInput.addEventListener('blur', commitHexInput);
-    el.hexInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') el.hexInput.blur();
     });
-
-    el.nativeColorPicker.addEventListener('input', () => setHex(normalizeHex(el.nativeColorPicker.value)));
-    el.nativeColorPicker.addEventListener('change', commit);
-    el.baseSwatchPreview.addEventListener('click', () => copyText(state.hex));
 
     // Swatches and roles are re-rendered often, so one listener covers them all.
     document.addEventListener('click', (e) => {
@@ -739,7 +862,18 @@
     });
     el.comboSelect.addEventListener('change', () => setHarmony(el.comboSelect.value));
     el.comboSwap.addEventListener('click', () => {
-      state.turn = (state.turn + 1) % HARMONIES[state.harmony].angles.length;
+      const { custom, harmony } = state;
+      // The user's own colours move along with the suggested ones.
+      const roles = COMPANIONS.slice(0, state.palette.combo.length - 1);
+      const own = roles.map((k) => custom[k]);
+      const { angles } = HARMONIES[harmony];
+      if (roles.length > angles.length) {
+        // Two-colour combination plus the user's own accent: trade the two directly.
+        [custom.secondary, custom.accent] = [fieldHex('accent'), fieldHex('secondary')];
+      } else {
+        roles.forEach((k, i) => (custom[k] = own[(i + 1) % own.length]));
+        state.turn = (state.turn + 1) % angles.length;
+      }
       updateAll();
       commit();
     });
@@ -757,7 +891,9 @@
         68 + Math.floor(Math.random() * 25),
         44 + Math.floor(Math.random() * 16)
       );
-      setHex(rgbToHex(rgb.r, rgb.g, rgb.b));
+      // A fresh idea: everything goes back to being matched.
+      state.custom = structuredClone(NO_CUSTOM);
+      setField('primary', rgbToHex(rgb.r, rgb.g, rgb.b));
       commit();
     });
 
@@ -775,9 +911,8 @@
 
     el.saveBtn.addEventListener('click', () => {
       const name = state.tokenName.trim() || 'brand';
-      const { hex, harmony, turn } = state;
-      const item = { name, hex, harmony, turn };
-      if (state.saved.some((p) => Object.keys(item).every((k) => p[k] === item[k]))) {
+      const item = { name, ...snapshot() };
+      if (state.saved.some((p) => JSON.stringify(p) === JSON.stringify(item))) {
         showToast('Already saved');
         return;
       }
@@ -792,8 +927,23 @@
       url.search = new URLSearchParams({
         c: state.hex.slice(1),
         h: state.harmony,
-        ...(state.turn && { t: state.turn }),
+        m: state.appTheme,
         name: sanitizeTokenName(state.tokenName),
+      });
+      // Only the choices that differ from the matched colours go in the link.
+      const { turn, custom } = state;
+      const own = {
+        s: custom.secondary,
+        a: custom.accent,
+        e: custom.extra,
+        lt: custom.light.text,
+        lb: custom.light.background,
+        dt: custom.dark.text,
+        db: custom.dark.background,
+      };
+      if (turn) url.searchParams.set('t', turn);
+      Object.entries(own).forEach(([k, hex]) => {
+        if (hex) url.searchParams.set(k, hex.slice(1));
       });
       copyText(
         url.href,
@@ -801,19 +951,8 @@
       );
     });
 
-    el.appThemeToggle.addEventListener('click', () => {
-      state.appTheme = state.appTheme === 'light' ? 'dark' : 'light';
-      applyAppTheme();
-      applyLivePreview();
-      renderTypography();
-      renderExport();
-      persist();
-    });
-
-    el.previewThemeToggle.addEventListener('click', () => {
-      state.previewTheme = state.previewTheme === 'light' ? 'dark' : 'light';
-      applyLivePreview();
-    });
+    document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.mode)));
+    el.previewThemeToggle.addEventListener('click', () => setTheme(state.appTheme === 'light' ? 'dark' : 'light'));
 
     // Preview pages: tabs and the shop bag respond, so interactive states can be seen.
     let bag = 0;
@@ -849,11 +988,16 @@
         persist();
       })
     );
-    el.contentFont.addEventListener('change', () => {
-      state.content.font = el.contentFont.value;
-      renderContent();
-      persist();
-    });
+    // One font, with a picker beside the preview and another under typography.
+    [el.contentFont, el.fontPicker].forEach((select) =>
+      select.addEventListener('change', () => {
+        state.content.font = select.value;
+        syncContentInputs();
+        renderContent();
+        renderTypography();
+        persist();
+      })
+    );
     el.logoInput.addEventListener('change', async () => {
       const file = el.logoInput.files[0];
       el.logoInput.value = ''; // lets the same file be picked again
@@ -882,6 +1026,7 @@
       Object.assign(state.content, { brand: '', headline: '', text: '', cta: '', font: '', logo: '', logoOnly: false });
       syncContentInputs();
       renderContent();
+      renderTypography();
       persist();
     });
 
@@ -891,15 +1036,14 @@
         apply(input.value);
         renderTypography();
       });
-    onTypo(el.fontPicker, 'change', (v) => (state.typo.font = v));
     onTypo(el.fontWeight, 'change', (v) => (state.typo.weight = v));
     onTypo(el.scaleRatioPicker, 'change', (v) => (state.typo.ratio = Number(v)));
     onTypo(el.baseSizeRange, 'input', (v) => {
       state.typo.baseSize = Number(v);
       el.baseSizeValue.textContent = `${v}px`;
     });
-    onTypo(el.typoBgSelect, 'change', (v) => Object.assign(state.typo, { bgKey: v, touched: true }));
-    onTypo(el.typoFgSelect, 'change', (v) => Object.assign(state.typo, { fgKey: v, touched: true }));
+    onTypo(el.typoBgSelect, 'change', (v) => (state.typo.bgKey = v));
+    onTypo(el.typoFgSelect, 'change', (v) => (state.typo.fgKey = v));
 
     el.italicToggle.addEventListener('click', () => {
       state.typo.italic = !state.typo.italic;
@@ -910,14 +1054,14 @@
 
     el.swapTypoColors.addEventListener('click', () => {
       const { bgKey, fgKey } = state.typo;
-      Object.assign(state.typo, { bgKey: fgKey, fgKey: bgKey, touched: true });
+      Object.assign(state.typo, { bgKey: fgKey, fgKey: bgKey });
       renderTypography();
     });
 
     el.contrastFix.addEventListener('click', (e) => {
       const button = e.target.closest('[data-fix]');
       if (!button) return;
-      Object.assign(state.typo, { customHex: button.dataset.fix, fgKey: 'custom', touched: true });
+      Object.assign(state.typo, { customHex: button.dataset.fix, fgKey: 'custom' });
       renderTypography();
       el.typoFgSelect.focus();
     });
@@ -959,6 +1103,7 @@
     });
   }
 
+  buildFields();
   buildTemplates();
   buildCombos();
   restore();
@@ -968,7 +1113,7 @@
   renderTemplate();
   el.tokenNameInput.value = state.tokenName;
   applyAppTheme();
-  setHex(state.hex);
+  updateAll();
   commit();
   renderSaved();
 })();

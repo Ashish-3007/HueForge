@@ -284,7 +284,7 @@
   /* ---------- Colour combinations ---------- */
 
   /**
-   * `angles` are turns around the HSL colour wheel from the main colour, the same
+   * `angles` are turns around the HSL colour wheel from the primary colour, the same
    * wheel the hue slider uses. The first companion becomes secondary, then accent, then extra.
    */
   const HARMONIES = {
@@ -326,7 +326,7 @@
     },
     square: {
       label: 'Square',
-      desc: 'Four colours evenly spaced around the wheel. Rich, so let your main colour lead.',
+      desc: 'Four colours evenly spaced around the wheel. Rich, so let your primary lead.',
       use: 'Good for illustration, events and charts.',
       angles: [90, 180, 270],
     },
@@ -337,7 +337,7 @@
       angles: [60, 180, 240],
     },
   };
-  const DEFAULT_HARMONY = 'complementary';
+  const DEFAULT_HARMONY = 'analogous';
   const ROLES = ['primary', 'secondary', 'accent', 'extra'];
 
   /** The hue a combination turns from. Grays have none, so they borrow a blue. */
@@ -346,11 +346,11 @@
     return rgbToOklch(rgb).c < 0.02 ? 220 : hsl.h;
   }
 
-  /** Colours that go with `rgb`, in role order and without the main colour itself. */
+  /** Colours that go with `rgb`, in role order and without the primary colour itself. */
   function companionsFor(rgb, key) {
     const base = rgbToOklch(rgb);
     if (key === 'monochromatic') {
-      // Two steps of the main scale that sit well clear of the main colour.
+      // Two steps of the main scale that sit well clear of the primary colour.
       const scale = generateScale(rgb);
       const pin = scale.findIndex((s) => s.isBase);
       const steps = pin <= 2 ? [5, 8] : pin <= 5 ? [8, 1] : [3, pin >= 8 ? 5 : 9];
@@ -436,15 +436,33 @@
     ['on-error-soft', 'error-soft'],
   ];
 
-  function generateTheme(baseRgb, companions, mode) {
-    const dark = mode === 'dark';
-    const base = rgbToOklch(baseRgb);
-    const neutral = (l) => oklchToRgb(l, Math.min(base.c, 0.014), base.h);
+  /** Page, card and quiet panel colours. A chosen background sets the tone for all three. */
+  function pagePlanes(chosen, neutral, mode) {
+    if (!chosen) {
+      const dark = mode === 'dark';
+      const planes = [neutral(dark ? 0.16 : 0.985), dark ? neutral(0.205) : WHITE, neutral(dark ? 0.25 : 0.955)];
+      return { dark, planes, neutral };
+    }
+    const { l, c, h } = rgbToOklch(chosen);
+    const own = (l2) => oklchToRgb(clamp(l2, 0, 1), c, h);
+    // What matters is how light the page really is, not which theme it was chosen in.
+    const dark = getContrastRatio(chosen, WHITE) > getContrastRatio(chosen, BLACK);
+    // Mid-tones step away from the text colour, so it stays readable on every plane.
+    let steps;
+    if (dark) steps = l < 0.42 ? [0.045, 0.09] : [-0.04, -0.07];
+    else steps = l > 0.8 ? [0.015, -0.03] : [0.04, 0.07];
+    return { dark, planes: [chosen, own(l + steps[0]), own(l + steps[1])], neutral: own };
+  }
 
-    const background = neutral(dark ? 0.16 : 0.985);
-    const surface = dark ? neutral(0.205) : WHITE;
-    const muted = neutral(dark ? 0.25 : 0.955);
-    const planes = [background, surface, muted];
+  /** `chosen` may hold the user's own text and background as rgb. */
+  function generateTheme(baseRgb, companions, mode, chosen = {}) {
+    const base = rgbToOklch(baseRgb);
+    const gray = (l) => oklchToRgb(l, Math.min(base.c, 0.014), base.h);
+    const { dark, planes, neutral } = pagePlanes(chosen.background, gray, mode);
+    const [background, surface, muted] = planes;
+    const lift = chosen.background ? rgbToOklch(chosen.background).l : null;
+    const border = lift === null ? neutral(dark ? 0.32 : 0.9) : neutral(lift + (dark ? 0.16 : -0.085));
+    const text = chosen.text || ensureContrast(gray(dark ? 0.97 : 0.21), planes, 4.5);
 
     /** Solid fill, hover and label for one chosen colour. */
     const solid = (rgb) => {
@@ -471,10 +489,14 @@
       background,
       surface,
       'surface-muted': muted,
-      border: neutral(dark ? 0.32 : 0.9),
-      'border-strong': ensureContrast(neutral(dark ? 0.5 : 0.65), planes, 3),
-      text: neutral(dark ? 0.97 : 0.21),
-      'text-muted': ensureContrast(neutral(dark ? 0.74 : 0.5), planes, 4.5),
+      border,
+      'border-strong': ensureContrast(gray(dark ? 0.5 : 0.65), planes, 3),
+      text,
+      'text-muted': ensureContrast(
+        chosen.text ? mixRgb(chosen.text, background, 0.3) : gray(dark ? 0.74 : 0.5),
+        planes,
+        4.5
+      ),
       primary: primary.fill,
       'primary-hover': primary.hover,
       'on-primary': primary.label,
@@ -501,7 +523,7 @@
     };
 
     Object.entries(STATUS).forEach(([name, s]) => {
-      const fill = oklchToRgb(s[mode], s.c, s.h);
+      const fill = oklchToRgb(dark ? s.dark : s.light, s.c, s.h);
       const softBg = oklchToRgb(dark ? 0.29 : 0.955, dark ? 0.06 : 0.04, s.h);
       roles[name] = fill;
       roles[`on-${name}`] = bestInk(fill).rgb;
@@ -523,14 +545,33 @@
     });
   }
 
-  /** Everything the page needs for a main colour and one combination. */
-  function generatePalette(hex, harmony = DEFAULT_HARMONY, turn = 0) {
+  /**
+   * Everything the page needs for a primary colour and one combination. `custom` holds the
+   * user's own hexes: { secondary, accent, extra, light: { text, background }, dark: { … } }.
+   */
+  function generatePalette(hex, harmony = DEFAULT_HARMONY, turn = 0, custom = {}) {
     const rgb = hexToRgb(hex);
-    const combo = combine(hex, harmony, turn).map((c) => ({ ...c, scale: generateScale(c.rgb) }));
+    const combo = combine(hex, harmony, turn);
+    ROLES.slice(1).forEach((role, i) => {
+      // A two-colour combination gains a third if the user picks their own accent.
+      if (!custom[role] || i + 1 > combo.length || (role === 'extra' && !combo[3])) return;
+      const own = hexToRgb(custom[role]);
+      combo[i + 1] = { role, rgb: own, hex: custom[role], angle: wheelHue(own) - wheelHue(rgb), custom: true };
+    });
+    combo.forEach((c) => {
+      c.scale = generateScale(c.rgb);
+    });
     // Smaller combinations reuse their colours, so every role always has a value.
     const secondary = combo[1].rgb;
     const accent = (combo[2] || combo[1]).rgb;
     const companions = { secondary, accent, extra: (combo[3] || combo[1]).rgb };
+    const theme = (mode) => {
+      const { text, background } = custom[mode] || {};
+      return generateTheme(rgb, companions, mode, {
+        text: text ? hexToRgb(text) : null,
+        background: background ? hexToRgb(background) : null,
+      });
+    };
     const { scale } = combo[0];
     return {
       harmony,
@@ -543,7 +584,7 @@
       combo,
       scale,
       ...generateMixes(rgb),
-      themes: { light: generateTheme(rgb, companions, 'light'), dark: generateTheme(rgb, companions, 'dark') },
+      themes: { light: theme('light'), dark: theme('dark') },
     };
   }
 
